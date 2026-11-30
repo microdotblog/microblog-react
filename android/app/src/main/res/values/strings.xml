@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Micro.blog</string>
+    <string name="notifications_channel_name">Notifications</string>
 </resources>

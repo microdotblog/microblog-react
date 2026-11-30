@@ -16,3 +16,246 @@ diff --git a/android/build.gradle b/android/build.gradle
 -        jcenter()
      }
  }
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationActions.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationActions.java
+index ada960388e95b801e0bb7316d3b2d4efee9356c1..e278630adc09e53753f1c75af72a900c98e4018e 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationActions.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationActions.java
+@@ -6,13 +6,8 @@ import android.content.BroadcastReceiver;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.os.Bundle;
+-import android.os.Handler;
+-import android.os.Looper;
+ import android.util.Log;
+
+-import com.facebook.react.ReactApplication;
+-import com.facebook.react.ReactInstanceManager;
+-import com.facebook.react.bridge.ReactContext;
+ import androidx.core.app.RemoteInput;
+
+ import static com.dieam.reactnativepushnotification.modules.RNPushNotification.LOG_TAG;
+@@ -65,38 +60,8 @@ public class RNPushNotificationActions extends BroadcastReceiver {
+           context.sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS));
+       } else {
+
+-        // We need to run this on the main thread, as the React code assumes that is true.
+-        // Namely, DevServerHelper constructs a Handler() without a Looper, which triggers:
+-        // "Can't create handler inside thread that has not called Looper.prepare()"
+-        Handler handler = new Handler(Looper.getMainLooper());
+-        handler.post(new Runnable() {
+-            public void run() {
+-                // Construct and load our normal React JS code bundle
+-                final ReactInstanceManager mReactInstanceManager = ((ReactApplication) context.getApplicationContext()).getReactNativeHost().getReactInstanceManager();
+-                ReactContext context = mReactInstanceManager.getCurrentReactContext();
+-                // If it's constructed, send a notification
+-                if (context != null) {
+-                    RNPushNotificationJsDelivery mJsDelivery = new RNPushNotificationJsDelivery(context);
+-
+-                    mJsDelivery.notifyNotificationAction(bundle);
+-                } else {
+-                    // Otherwise wait for construction, then send the notification
+-                    mReactInstanceManager.addReactInstanceEventListener(new ReactInstanceManager.ReactInstanceEventListener() {
+-                        public void onReactContextInitialized(ReactContext context) {
+-                            RNPushNotificationJsDelivery mJsDelivery = new RNPushNotificationJsDelivery(context);
+-
+-                            mJsDelivery.notifyNotificationAction(bundle);
+-
+-                            mReactInstanceManager.removeReactInstanceEventListener(this);
+-                        }
+-                    });
+-                    if (!mReactInstanceManager.hasStartedCreatingInitialContext()) {
+-                        // Construct it in the background
+-                        mReactInstanceManager.createReactContextInBackground();
+-                    }
+-                }
+-            }
+-        });
++        RNPushNotificationJsDelivery.withReactContext(context,
++                reactContext -> new RNPushNotificationJsDelivery(reactContext).notifyNotificationAction(bundle));
+       }
+     }
+ }
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationJsDelivery.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationJsDelivery.java
+index 350758e57156b7bb67426804586a764ec5062ca1..e80292d8624654fcac0f5dd35370b88e5d62f308 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationJsDelivery.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationJsDelivery.java
+@@ -1,8 +1,15 @@
+ package com.dieam.reactnativepushnotification.modules;
+
++import android.content.Context;
+ import android.os.Build;
+ import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
+
++import com.facebook.react.ReactApplication;
++import com.facebook.react.ReactHost;
++import com.facebook.react.ReactInstanceEventListener;
+ import com.facebook.react.bridge.Arguments;
+ import com.facebook.react.bridge.ReactContext;
+ import com.facebook.react.bridge.WritableMap;
+@@ -12,6 +19,9 @@ import org.json.JSONException;
+ import org.json.JSONObject;
+
+ import java.util.Set;
++import java.util.function.Consumer;
++
++import static com.dieam.reactnativepushnotification.modules.RNPushNotification.LOG_TAG;
+
+ /**
+  * Created by lambert on 2016/10/09.
+@@ -24,8 +34,33 @@ public class RNPushNotificationJsDelivery {
+         mReactContext = reactContext;
+     }
+
++    static void withReactContext(Context context, Consumer<ReactContext> callback) {
++        new Handler(Looper.getMainLooper()).post(() -> {
++            ReactHost host = ((ReactApplication) context.getApplicationContext()).getReactHost();
++            if (host == null) {
++                Log.e(LOG_TAG, "ReactHost unavailable for push notification");
++                return;
++            }
++
++            ReactContext reactContext = host.getCurrentReactContext();
++            if (reactContext != null && reactContext.hasActiveReactInstance()) {
++                callback.accept(reactContext);
++                return;
++            }
++
++            host.addReactInstanceEventListener(new ReactInstanceEventListener() {
++                @Override
++                public void onReactContextInitialized(ReactContext initializedContext) {
++                    host.removeReactInstanceEventListener(this);
++                    callback.accept(initializedContext);
++                }
++            });
++            host.start();
++        });
++    }
++
+     void sendEvent(String eventName, Object params) {
+-        if (mReactContext.hasActiveCatalystInstance()) {
++        if (mReactContext.hasActiveReactInstance()) {
+             mReactContext
+                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                     .emit(eventName, params);
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
+index ca78c0363ffa66abf074f6b8ef3e4c722e272561..1abc8640b0ad8b7c567a0c92bfdd9dc786de884d 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
+@@ -3,14 +3,9 @@ package com.dieam.reactnativepushnotification.modules;
+ import com.google.firebase.messaging.FirebaseMessagingService;
+ import com.google.firebase.messaging.RemoteMessage;
+
+-import android.os.Handler;
+-import android.os.Looper;
+ import android.util.Log;
+
+-import com.facebook.react.ReactApplication;
+-import com.facebook.react.ReactInstanceManager;
+ import com.facebook.react.bridge.Arguments;
+-import com.facebook.react.bridge.ReactApplicationContext;
+ import com.facebook.react.bridge.ReactContext;
+ import com.facebook.react.bridge.WritableMap;
+
+@@ -38,33 +33,11 @@ public class RNPushNotificationListenerService extends FirebaseMessagingService
+         final FirebaseMessagingService serviceRef = (this.mFirebaseServiceDelegate == null) ? this : this.mFirebaseServiceDelegate;
+         Log.d(LOG_TAG, "Refreshed token: " + deviceToken);
+
+-        Handler handler = new Handler(Looper.getMainLooper());
+-        handler.post(new Runnable() {
+-            public void run() {
+-                // Construct and load our normal React JS code bundle
+-                final ReactInstanceManager mReactInstanceManager = ((ReactApplication)serviceRef.getApplication()).getReactNativeHost().getReactInstanceManager();
+-                ReactContext context = mReactInstanceManager.getCurrentReactContext();
+-                // If it's constructed, send a notification
+-                if (context != null) {
+-                    handleNewToken((ReactApplicationContext) context, deviceToken);
+-                } else {
+-                    // Otherwise wait for construction, then send the notification
+-                    mReactInstanceManager.addReactInstanceEventListener(new ReactInstanceManager.ReactInstanceEventListener() {
+-                        public void onReactContextInitialized(ReactContext context) {
+-                            handleNewToken((ReactApplicationContext) context, deviceToken);
+-                            mReactInstanceManager.removeReactInstanceEventListener(this);
+-                        }
+-                    });
+-                    if (!mReactInstanceManager.hasStartedCreatingInitialContext()) {
+-                        // Construct it in the background
+-                        mReactInstanceManager.createReactContextInBackground();
+-                    }
+-                }
+-            }
+-        });
++        RNPushNotificationJsDelivery.withReactContext(serviceRef,
++                context -> handleNewToken(context, deviceToken));
+     }
+
+-    private void handleNewToken(ReactApplicationContext context, String token) {
++    private void handleNewToken(ReactContext context, String token) {
+         RNPushNotificationJsDelivery jsDelivery = new RNPushNotificationJsDelivery(context);
+
+         WritableMap params = Arguments.createMap();
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
+index 721ca40cc44a558cbf3cd083849407bcf01ddd79..3b4d83c7122c425751d9e861bd01b8ca02dc5fa3 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
+@@ -7,18 +7,12 @@ import android.app.ActivityManager;
+ import android.app.ActivityManager.RunningAppProcessInfo;
+ import android.app.Application;
+ import android.os.Bundle;
+-import android.os.Handler;
+-import android.os.Looper;
+ import android.content.Context;
+ import android.util.Log;
+ import android.net.Uri;
+ import androidx.annotation.NonNull;
+ import androidx.core.app.NotificationCompat;
+
+-import com.dieam.reactnativepushnotification.helpers.ApplicationBadgeHelper;
+-import com.facebook.react.ReactApplication;
+-import com.facebook.react.ReactInstanceManager;
+-import com.facebook.react.bridge.ReactApplicationContext;
+ import com.facebook.react.bridge.ReactContext;
+
+ import org.json.JSONObject;
+@@ -128,36 +122,11 @@ public class RNReceivedMessageHandler {
+
+         Log.v(LOG_TAG, "onMessageReceived: " + bundle);
+
+-        // We need to run this on the main thread, as the React code assumes that is true.
+-        // Namely, DevServerHelper constructs a Handler() without a Looper, which triggers:
+-        // "Can't create handler inside thread that has not called Looper.prepare()"
+-        Handler handler = new Handler(Looper.getMainLooper());
+-        handler.post(new Runnable() {
+-            public void run() {
+-                // Construct and load our normal React JS code bundle
+-                final ReactInstanceManager mReactInstanceManager = ((ReactApplication) mFirebaseMessagingService.getApplication()).getReactNativeHost().getReactInstanceManager();
+-                ReactContext context = mReactInstanceManager.getCurrentReactContext();
+-                // If it's constructed, send a notificationre
+-                if (context != null) {
+-                    handleRemotePushNotification((ReactApplicationContext) context, bundle);
+-                } else {
+-                    // Otherwise wait for construction, then send the notification
+-                    mReactInstanceManager.addReactInstanceEventListener(new ReactInstanceManager.ReactInstanceEventListener() {
+-                        public void onReactContextInitialized(ReactContext context) {
+-                            handleRemotePushNotification((ReactApplicationContext) context, bundle);
+-                            mReactInstanceManager.removeReactInstanceEventListener(this);
+-                        }
+-                    });
+-                    if (!mReactInstanceManager.hasStartedCreatingInitialContext()) {
+-                        // Construct it in the background
+-                        mReactInstanceManager.createReactContextInBackground();
+-                    }
+-                }
+-            }
+-        });
++        RNPushNotificationJsDelivery.withReactContext(mFirebaseMessagingService,
++                context -> handleRemotePushNotification(context, bundle));
+     }
+
+-    private void handleRemotePushNotification(ReactApplicationContext context, Bundle bundle) {
++    private void handleRemotePushNotification(ReactContext context, Bundle bundle) {
+
+         // If notification ID is not provided by the user for push notification, generate one at random
+         if (bundle.getString("id") == null) {

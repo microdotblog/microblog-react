@@ -1,7 +1,10 @@
 package blog.micro.android
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.res.Configuration
+import android.os.Build
 
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -29,6 +32,7 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    createNotificationChannel()
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {
@@ -36,6 +40,23 @@ class MainApplication : Application(), ReactApplication {
     }
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
+  }
+
+  private fun createNotificationChannel() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      // Firebase normally creates this channel on background delivery. Foreground delivery can come first.
+      val channelId = "fcm_fallback_notification_channel"
+      val manager = getSystemService(NotificationManager::class.java) ?: return
+      if (manager.getNotificationChannel(channelId) == null) {
+        manager.createNotificationChannel(
+          NotificationChannel(
+            channelId,
+            getString(R.string.notifications_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+          )
+        )
+      }
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
