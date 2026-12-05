@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, ActivityIndicator, Platform, StatusBar, Animated } from 'react-native';
 import { observer } from 'mobx-react';
 import { autorun } from 'mobx';
+import { reportStats } from '../utils/stats'
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SheetProvider } from "react-native-actions-sheet";
@@ -75,6 +76,14 @@ class MainApp extends React.Component {
         })
       }
     })
+    this.stats_disposer = autorun(() => {
+      if (App.app_state === 'active' && !Auth.is_selecting_user) {
+        reportStats(Auth.selected_user?.token())
+      }
+    })
+    this.stats_timer = setInterval(() => {
+      reportStats(Auth.selected_user?.token())
+    }, 5 * 60 * 1000)
     this.prev_sheet_open = Reply.is_sheet_open
     this.overlay_disposer = autorun(() => {
       this.handle_sheet_overlay(Reply.is_sheet_open)
@@ -82,6 +91,8 @@ class MainApp extends React.Component {
   }
 
   componentWillUnmount() {
+    this.stats_disposer?.()
+    clearInterval(this.stats_timer)
     if (this.overlay_disposer) {
       this.overlay_disposer()
       this.overlay_disposer = null
