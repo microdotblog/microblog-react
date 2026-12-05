@@ -1,6 +1,7 @@
 import { types, flow } from 'mobx-state-tree';
 import { Linking, Appearance, AppState, Platform, Dimensions, Alert, Keyboard, NativeModules } from 'react-native'
 import MicroBlogApi, { API_ERROR } from '../api/MicroBlogApi';
+import { reportActivity } from '../api/ActivityStats'
 import Toast from 'react-native-simple-toast';
 import * as WebBrowser from 'expo-web-browser';
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -149,6 +150,7 @@ export default App = types.model('App', {
         yield Auth.hydrate()
         console.log("App:hydrate:started:is_logged_in", Auth.is_logged_in())
         if (Auth.is_logged_in()) {
+          reportActivity(Auth.selected_user)
           Push.replay_pending_notification()
         }
       }
@@ -807,6 +809,7 @@ export default App = types.model('App', {
       self.app_state = nextAppState
 
       if (nextAppState === "active") {
+        reportActivity(Auth.selected_user)
         const color_scheme = App.resolved_theme()
         if (self.theme !== color_scheme || should_force_web_view_remount) {
           yield App.change_current_theme(color_scheme, should_force_web_view_remount)

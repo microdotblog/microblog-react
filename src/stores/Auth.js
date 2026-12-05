@@ -8,6 +8,7 @@ import Push from './Push'
 import App from './App'
 import Services from './Services'
 import Toast from 'react-native-simple-toast';
+import { ACTIVITY_INSTALL_ID_KEY, reportActivity } from '../api/ActivityStats'
 import { invalidate_webview_bootstrap_state } from '../utils/webview_recovery'
 
 export default Auth = types.model('Auth', {
@@ -42,7 +43,8 @@ export default Auth = types.model('Auth', {
     // It looks like we might have no auth data,
     // so we should also try and clear any tokens we might have
     yield Tokens.destroy_all_token_data()
-    yield AsyncStorage.clear()
+    const storage_keys = yield AsyncStorage.getAllKeys()
+    yield AsyncStorage.multiRemove(storage_keys.filter(key => key !== ACTIVITY_INSTALL_ID_KEY))
     yield self.clear_cookies()
     // We most likely do not need the below as it should never hydrate
     // in the first place
@@ -84,6 +86,7 @@ export default Auth = types.model('Auth', {
     
     if(self.selected_user != null){
       self.selected_user.register_for_push()
+      reportActivity(self.selected_user)
     }
     console.log("Auth:create_and_select_new_user:users", self.users.length)
   }),
@@ -98,6 +101,7 @@ export default Auth = types.model('Auth', {
       App.close_sheet("main_sheet")
     }
     self.is_selecting_user = false
+    reportActivity(self.selected_user)
     setTimeout(() => {
       Toast.showWithGravity(`You're now logged in as @${user.username}`, Toast.SHORT, Toast.CENTER)
     }, Platform.OS === 'ios' ? 350 : 0)
@@ -118,6 +122,7 @@ export default Auth = types.model('Auth', {
     if(self.users.length){
       self.selected_user = self.users[0]
       self.is_selecting_user = false
+      reportActivity(self.selected_user)
     }
     else{
       Tokens.destroy_all_token_data()
