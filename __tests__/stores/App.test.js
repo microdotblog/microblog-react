@@ -4,13 +4,15 @@ import Services from '../../src/stores/Services'
 import App from '../../src/stores/App'
 import Push from '../../src/stores/Push'
 import Login from '../../src/stores/Login'
-import MicroBlogApi from '../../src/api/MicroBlogApi'
+import MicroBlogApi, { API_ERROR } from '../../src/api/MicroBlogApi'
 import { Linking } from 'react-native'
 import { CommonActions } from '@react-navigation/native'
+import * as WebBrowser from 'expo-web-browser'
 
 jest.mock('../../src/api/MicroBlogApi', () => ({
   __esModule: true,
-  default: { check_publishing_progress: jest.fn(), send_reply: jest.fn() }
+  API_ERROR: 5,
+  default: { check_publishing_progress: jest.fn(), send_reply: jest.fn(), get_profile: jest.fn() }
 }))
 
 jest.mock('../../src/stores/Auth', () => ({
@@ -77,7 +79,7 @@ jest.mock('@react-navigation/native', () => ({
   }
 }))
 
-describe('App navigation reset', () => {
+describe('App navigation', () => {
   let current_time = 1000
 
   beforeEach(async () => {
@@ -92,6 +94,8 @@ describe('App navigation reset', () => {
     Push.replay_pending_notification.mockReset()
     Push.check_and_remove_notifications_with_post_id.mockReset()
     CommonActions.reset.mockClear()
+    MicroBlogApi.get_profile.mockReset()
+    WebBrowser.openBrowserAsync.mockClear()
   })
 
   test('starts in a loading state before hydrate finishes', () => {
@@ -159,6 +163,67 @@ describe('App navigation reset', () => {
     await App.handle_url_from_webview('microblog://open/123')
 
     expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Conversation', { conversation_id: '123' })
+  })
+
+  test('opens a verified timeline profile with the username returned by the server', async () => {
+    const navigation = { isReady: () => true, navigate: jest.fn(), getState: () => null }
+    await App.set_navigation(navigation)
+    await App.set_navigation_ready(true)
+    MicroBlogApi.get_profile.mockResolvedValueOnce({ _microblog: { username: 'alice' } })
+
+    await App.handle_url_from_webview('https://micro.blog/Alice/?source=timeline#profile')
+
+    expect(MicroBlogApi.get_profile).toHaveBeenCalledWith('Alice')
+    expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Profile', { username: 'alice' })
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled()
+  })
+
+  test('suppresses a duplicate conversation tap while verifying a profile link', async () => {
+    const navigation = { isReady: () => true, navigate: jest.fn(), getState: () => null }
+    await App.set_navigation(navigation)
+    await App.set_navigation_ready(true)
+    let resolve_profile
+    MicroBlogApi.get_profile.mockReturnValueOnce(new Promise(resolve => {
+      resolve_profile = resolve
+    }))
+
+    const link = App.handle_url_from_webview('https://micro.blog/alice')
+    await App.handle_url_from_webview('microblog://open/123')
+    expect(navigation.navigate).not.toHaveBeenCalled()
+
+    resolve_profile({ _microblog: { username: 'alice' } })
+    await link
+    expect(navigation.navigate).toHaveBeenCalledTimes(1)
+    expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Profile', { username: 'alice' })
+  })
+
+  test.each([
+    ['move', API_ERROR],
+    ['register?source=timeline', API_ERROR],
+    ['unknown', { items: [] }]
+  ])('opens the original browser URL for %s when there is no profile', async (path, response) => {
+    const navigation = { isReady: () => true, navigate: jest.fn() }
+    await App.set_navigation(navigation)
+    await App.set_navigation_ready(true)
+    MicroBlogApi.get_profile.mockResolvedValueOnce(response)
+    const url = `https://micro.blog/${path}`
+
+    await App.handle_url_from_webview(url)
+
+    expect(MicroBlogApi.get_profile).toHaveBeenCalledWith(path.split('?')[0])
+    expect(navigation.navigate).not.toHaveBeenCalled()
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(url, expect.any(Object))
+  })
+
+  test.each([
+    'https://micro.blog/about/social',
+    'https://micro.blog/account/logs/errors',
+    'https://example.com/?next=https://micro.blog/alice'
+  ])('opens %s in the browser without looking up a profile', async url => {
+    await App.handle_url_from_webview(url)
+
+    expect(MicroBlogApi.get_profile).not.toHaveBeenCalled()
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(url, expect.any(Object))
   })
 
   test('suppresses a conversation URL immediately after a webview link', async () => {

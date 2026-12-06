@@ -577,29 +577,25 @@ export default App = types.model('App', {
         App.navigate_to_screen(screen_name, action_data)
       }
 
-      // This is going to be messy. Don't judge.
-      if (url.indexOf('https://micro.blog/') > -1 || url.indexOf('http://micro.blog/') > -1) {
-        const after_mb_link = url.replace('https://micro.blog/', '').replace('http://micro.blog/', '');
-        const parts = after_mb_link.split("/")
-        console.log("App:handle_url_from_webview:parts", after_mb_link, parts)
-      
-        if (after_mb_link.includes("hybrid/conversation")) {
+      const path = url.match(/^https?:\/\/micro\.blog\/([^?#]*)/i)?.[1].replace(/\/$/, "")
+      if (path) {
+        const parts = path.split("/")
+
+        if (parts[0] === "hybrid" && parts[1] === "conversation") {
           return
         }
-      
-        if (after_mb_link.includes("hybrid/discover")) {
+
+        if (parts[0] === "hybrid" && parts[1] === "discover") {
           suppress_next_webview_conversation_click()
           App.navigate_to_screen_from_menu("Discover")
           return
         }
-      
-        if (parts.length === 3 && parts[0] === 'discover' && parts[1] !== null && parts[2] === "grid") {
+
+        if (parts[0] === "about") {
           open_url_from_webview(url)
         }
         else if (parts.length === 2) {
-          // This is probably a convo
-          // Now we also want to check if it contains anything but a number
-          const number = parts[1].match(/\d+/);
+          const number = parts[1].match(/\d+/)
           if (number === null) {
             // Now check for discover links
             if (parts[0] === 'discover' && parts[1] !== null) {
@@ -637,15 +633,19 @@ export default App = types.model('App', {
             App.navigate_to_screen("open", number[0])
           }
         }
-        else if (parts?.length >= 4) {
-          open_url_from_webview(url)
-        }
-        else if (parts?.length === 1 && (parts[0] === "summer" || parts[0] === "about")) {
-          open_url_from_webview(url)
+        else if (parts.length === 1 && parts[0] !== "summer") {
+          suppress_next_webview_conversation_click()
+          const profile = yield MicroBlogApi.get_profile(parts[0])
+          const username = profile?._microblog?.username
+          if (username) {
+            navigate_from_webview("user", username)
+          }
+          else {
+            open_url_from_webview(url)
+          }
         }
         else {
-          const username = url.replace('https://micro.blog/', '').replace('http://micro.blog/', '')
-          navigate_from_webview("user", username)
+          open_url_from_webview(url)
         }
       }
       else {
