@@ -1,9 +1,16 @@
 import { URLSearchParams } from 'url'
+import { File } from 'expo-file-system'
+import { installFormDataPatch } from 'expo/src/winter/FormData'
+import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData'
 
 import MicroPubApi, { FETCH_ERROR, NO_AUTH, AUTH_ERROR, UNSUPPORTED_PKCE } from '../../src/api/MicroPubApi'
 
 jest.mock('axios', () => ({
   post: jest.fn()
+}))
+
+jest.mock('expo-file-system', () => ({
+  File: jest.fn(() => ({ bytes: async () => new Uint8Array([0, 127, 255]) }))
 }))
 
 jest.mock('../../src/stores/App', () => ({}))
@@ -222,21 +229,25 @@ describe('Micropub interoperability', () => {
     expect(params.getAll('mp-photo-alt[]')).toEqual(['', 'Second photo'])
   })
 
-  test('uploads local files in the create request when there is no media endpoint', async () => {
+  test('encodes local files with Expo fetch when there is no media endpoint', async () => {
     const original_form_data = global.FormData
-    global.FormData = require('react-native/Libraries/Network/FormData').default
+    const RNFormData = require('react-native/Libraries/Network/FormData').default
+    global.FormData = installFormDataPatch(class extends RNFormData {})
     try {
       await MicroPubApi.send_post({ ...service, media_endpoint: null }, 'My photo and video', null, [
-        { uri: 'file:///tmp/photo.jpg', type: 'image/jpeg', did_upload: false },
-        { uri: 'file:///tmp/video.mp4', type: 'video/mp4', is_video: true, did_upload: false }
+        { uri: 'file:///tmp/photo.jpg', cached_uri: 'file:///cache/123.jpg', original_filename: 'My Photo.JPG', type: 'image/jpeg' },
+        { uri: 'content://media/video/42', original_filename: 'video.mp4', type: 'video/mp4', is_video: true }
       ])
       const [url, options] = fetch.mock.calls[0]
       expect(url).toBe(service.endpoint)
       expect(options.headers['Content-Type']).toBeUndefined()
-      expect(options.body.getParts()).toEqual(expect.arrayContaining([
-        expect.objectContaining({ fieldName: 'photo', uri: 'file:///tmp/photo.jpg', type: 'image/jpeg' }),
-        expect.objectContaining({ fieldName: 'video', uri: 'file:///tmp/video.mp4', type: 'video/mp4' })
-      ]))
+      const { body } = await convertFormDataAsync(options.body, 'boundary')
+      const multipart = Buffer.from(body).toString('latin1')
+      expect(File).toHaveBeenCalledWith('file:///cache/123.jpg')
+      expect(File).toHaveBeenCalledWith('content://media/video/42')
+      expect(multipart).toContain('name="content"\r\n\r\nMy photo and video\r\n')
+      expect(multipart).toContain('name="photo"; filename="my-photo.jpg"\r\ncontent-type: image/jpeg\r\n\r\n\x00\x7f\xff\r\n')
+      expect(multipart).toContain('name="video"; filename="video.mp4"\r\ncontent-type: video/mp4\r\n\r\n\x00\x7f\xff\r\n')
     }
     finally { global.FormData = original_form_data }
   })

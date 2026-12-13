@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 import axios from 'axios';
+import { File } from 'expo-file-system'
 import { URL, URLSearchParams } from 'react-native-url-polyfill'
 import { DOMParser } from "@xmldom/xmldom";
 import App from "./../stores/App";
@@ -310,7 +311,14 @@ class MicroPubApi {
       let value = asset.remote_url
       if (!asset.did_upload && !service.media_endpoint) {
         has_files = true
-        value = { uri: asset.cached_uri || asset.uri, type: asset.type, name: buildUploadFileName(asset, Date.now()) }
+        const uri = asset.cached_uri || asset.uri
+        // Expo fetch needs bytes() while React Native's form encoder uses uri.
+        value = {
+          uri,
+          type: asset.type,
+          name: buildUploadFileName(asset, Date.now()),
+          bytes: () => new File(uri).bytes()
+        }
       }
       else if (!asset.did_upload || !value) {
         continue

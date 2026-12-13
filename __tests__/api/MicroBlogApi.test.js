@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import axios from 'axios'
 
 import MicroBlogApi, { API_ERROR } from '../../src/api/MicroBlogApi'
@@ -40,7 +41,7 @@ describe('MicroBlogApi Apple sign in', () => {
     expect(form.get('identity_token')).toBe('apple-identity-token')
     expect(form.get('email')).toBe('vincent@example.com')
     expect(form.get('full_name')).toBe('Vincent Ritter')
-    expect(form.get('app_name')).toBe('Micro.blog for iOS')
+    expect(form.get('app_name')).toBe(Platform.OS === 'ios' ? 'Micro.blog for iOS' : 'Micro.blog for Android')
     expect(result).toEqual({
       username: 'vincent',
       token: 'app-token'

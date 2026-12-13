@@ -20,6 +20,7 @@ jest.mock('../../src/stores/Tokens', () => ({
   token_for_username: jest.fn()
 }))
 jest.mock('../../src/api/XMLRPCApi', () => ({ __esModule: true, default: {}, XML_ERROR: 2 }))
+jest.mock('expo-file-system', () => ({ File: jest.fn() }))
 jest.mock('react-native-fs', () => ({}))
 jest.mock('react-native-image-picker', () => ({ launchImageLibrary: jest.fn() }))
 jest.mock('@react-native-documents/picker', () => ({}))
