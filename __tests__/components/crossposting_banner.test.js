@@ -15,10 +15,11 @@ jest.mock('../../src/stores/App', () => ({
   open_url: jest.fn(),
   set_is_loading_highlights: jest.fn(),
   should_reload_web_view: () => false,
-  is_dark_mode: () => false,
-  theme_button_background_color: () => '#fff',
+  theme_input_background_color: () => '#f1f1f1',
+  theme_text_color: () => '#000',
+  theme_header_button_background_color: () => '#fff',
   theme_button_text_color: () => '#222',
-  theme_section_background_color: () => '#eee'
+  theme_border_color: () => '#eee'
 }))
 jest.mock('../../src/stores/Push', () => ({}))
 jest.mock('../../src/stores/models/Posting', () => require('mobx-state-tree').types.model({}))
