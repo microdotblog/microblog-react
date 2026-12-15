@@ -102,6 +102,20 @@ describe('App navigation', () => {
     expect(App.is_loading).toBe(true)
   })
 
+  test('refreshes the selected account when returning from the browser', async () => {
+    const refreshAccountSettingsIfNeeded = jest.fn()
+    const user = jest.replaceProperty(Auth, 'selected_user', { refreshAccountSettingsIfNeeded })
+    try {
+      await App.handle_app_state_change('background')
+      expect(refreshAccountSettingsIfNeeded).not.toHaveBeenCalled()
+      await App.handle_app_state_change('active')
+      expect(refreshAccountSettingsIfNeeded).toHaveBeenCalledTimes(1)
+    }
+    finally {
+      user.restore()
+    }
+  })
+
   afterEach(() => {
     Date.now.mockRestore()
   })

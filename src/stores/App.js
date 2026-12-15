@@ -809,6 +809,7 @@ export default App = types.model('App', {
       self.app_state = nextAppState
 
       if (nextAppState === "active") {
+        Auth.selected_user?.refreshAccountSettingsIfNeeded()
         reportActivity(Auth.selected_user)
         const color_scheme = App.resolved_theme()
         if (self.theme !== color_scheme || should_force_web_view_remount) {

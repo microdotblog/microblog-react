@@ -4,6 +4,8 @@ import CookieManager from '@react-native-cookies/cookies'
 import Auth from '../../src/stores/Auth'
 import Tokens from '../../src/stores/Tokens'
 
+const mockRefreshAccount = jest.fn()
+
 jest.mock('@react-native-cookies/cookies', () => ({ clearAll: jest.fn() }))
 jest.mock('@react-native-async-storage/async-storage', () => ({ clear: jest.fn() }))
 jest.mock('../../src/stores/Tokens', () => ({
@@ -19,7 +21,10 @@ jest.mock('../../src/stores/models/User', () => {
   return types.model('User', {
     username: types.identifier,
     posting: types.optional(types.model({ selected_service: types.maybeNull(types.string) }), {})
-  }).actions(() => ({ register_for_push() {} }))
+  }).actions(self => ({
+    register_for_push() {},
+    refreshAccountSettingsIfNeeded() { mockRefreshAccount(self.username) }
+  }))
 })
 
 const deferred = () => {
@@ -72,6 +77,7 @@ test.each(['ios', 'android'])('waits for cookie clearing before switching accoun
   await switching
   expect(CookieManager.clearAll.mock.calls).toEqual(platform === 'ios' ? [[], [true]] : [[]])
   expect(Auth.selected_user.username).toBe('bob')
+  expect(mockRefreshAccount).toHaveBeenCalledWith('bob')
   expect(Auth.is_selecting_user).toBe(false)
   expect(Auth.did_load_one_or_more_webviews).toBe(false)
 })

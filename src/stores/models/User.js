@@ -1,4 +1,4 @@
-import { types, flow } from "mobx-state-tree";
+import { types, flow, isAlive } from "mobx-state-tree"
 import Tokens from "./../Tokens";
 import Posting from "./Posting";
 import Muting from "./Muting";
@@ -8,6 +8,8 @@ import MicroBlogApi, {
   API_ERROR,
   LOGIN_TOKEN_INVALID,
 } from "../../api/MicroBlogApi";
+
+const ACCOUNT_REFRESH_INTERVAL_MS = 5 * 60 * 1000
 
 export default User = types
   .model("User", {
@@ -30,7 +32,12 @@ export default User = types
     temporary_bookmark_id: types.maybeNull(types.string),
     is_premium: types.maybeNull(types.boolean),
     is_using_ai: types.maybeNull(types.boolean),
+    is_crossposting_reset: types.optional(types.boolean, false),
   })
+  .volatile(() => ({
+    last_account_check: null,
+    verifying_token: null
+  }))
   .actions((self) => ({
     hydrate: flow(function* () {
       console.log("User:hydrate", self.username);
@@ -52,7 +59,6 @@ export default User = types
 
         self.get_push_info();
 
-        self.update_avatar();
         self.fetch_tags();
         self.fetch_recent_tags();
         self.selected_tag = null;
@@ -68,14 +74,50 @@ export default User = types
       self.hydrate();
     }),
 
-    check_token_validity: flow(function* () {
-      const data = yield MicroBlogApi.login_with_token(self.token());
-      if (data === LOGIN_TOKEN_INVALID) {
-        console.log("User:TOKEN_IS_INVALID");
-        App.trigger_logout_for_user(self);
-      } else {
-        self.is_premium = data.is_premium;
-        self.is_using_ai = data.is_using_ai;
+    refreshAccountSettingsIfNeeded() {
+      // Returning from the browser may have resolved a cross-posting reset.
+      if (!self.is_crossposting_reset && self.last_account_check != null &&
+          Date.now() - self.last_account_check < ACCOUNT_REFRESH_INTERVAL_MS) {
+        return
+      }
+      return self.check_token_validity({ logout_if_invalid: false })
+    },
+
+    check_token_validity: flow(function* ({ logout_if_invalid = true } = {}) {
+      const token = self.token()
+      if (!token || self.verifying_token === token) {
+        return
+      }
+      self.verifying_token = token
+      self.last_account_check = Date.now()
+      try {
+        const data = yield MicroBlogApi.login_with_token(token)
+        if (!isAlive(self) || self.token() !== token) {
+          return
+        }
+        if (data === LOGIN_TOKEN_INVALID && logout_if_invalid) {
+          App.trigger_logout_for_user(self)
+          return
+        }
+        if (data?.username !== self.username) {
+          return
+        }
+
+        // The server omits the flag after a service is reauthorized.
+        self.is_crossposting_reset = data.is_crossposting_reset === true
+        self.is_premium = data.is_premium ?? self.is_premium
+        self.is_using_ai = data.is_using_ai ?? self.is_using_ai
+        if (data.avatar) {
+          self.avatar = data.avatar
+        }
+        if (data.token && data.token !== token) {
+          yield Tokens.add_new_token(self.username, data.token)
+        }
+      }
+      finally {
+        if (isAlive(self) && self.verifying_token === token) {
+          self.verifying_token = null
+        }
       }
     }),
 
@@ -130,13 +172,6 @@ export default User = types
         self.posting = Posting.create({ username: self.username });
       } else {
         self.posting.hydrate();
-      }
-    }),
-
-    update_avatar: flow(function* () {
-      const user_data = yield MicroBlogApi.login_with_token(self.token());
-      if (user_data && user_data?.avatar) {
-        self.avatar = user_data.avatar;
       }
     }),
 
@@ -254,19 +289,6 @@ export default User = types
       self.is_updating_tags_for_bookmark = false;
     }),
 
-    check_user_is_premium: flow(function* () {
-      const data = yield MicroBlogApi.login_with_token(self.token());
-      if (data !== LOGIN_TOKEN_INVALID) {
-        console.log(
-          "User:check_user_is_premium / AI",
-          data.is_premium,
-          data.is_using_ai
-        );
-        self.is_premium = data.is_premium;
-        self.is_using_ai = data.is_using_ai;
-      }
-    }),
-
     prep_posting: flow(function* () {
       console.log("User:prep_posting");
       if (self.posting.selected_service != null) {
@@ -281,7 +303,7 @@ export default User = types
         (self.is_premium != null && !self.is_premium) ||
         (self.is_using_ai != null && !self.is_using_ai)
       ) {
-        self.check_user_is_premium();
+        self.check_token_validity({ logout_if_invalid: false })
       }
 
       // for new posts, always default back to published

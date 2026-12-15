@@ -73,8 +73,8 @@ export default Auth = types.model('Auth', {
     const existing_user = self.users.find(u => u.username === data.username)
     yield Auth.clear_cookies()
     if(existing_user != null ){
-      // TODO: JUST UPDATE THE USER AND SELECT
       self.selected_user = existing_user
+      existing_user.check_token_validity()
       self.is_selecting_user = false
     }
     else{
@@ -96,6 +96,7 @@ export default Auth = types.model('Auth', {
     yield Services.clear_micropub_authorization()
     yield Auth.clear_cookies()
     self.selected_user = user
+    user.refreshAccountSettingsIfNeeded()
     if (self.selected_user.posting.selected_service != null) {
       user.posting.selected_service.hydrate()
       App.close_sheet("main_sheet")
@@ -122,6 +123,7 @@ export default Auth = types.model('Auth', {
     if(self.users.length){
       self.selected_user = self.users[0]
       self.is_selecting_user = false
+      self.selected_user.refreshAccountSettingsIfNeeded()
       reportActivity(self.selected_user)
     }
     else{

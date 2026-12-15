@@ -1,24 +1,73 @@
-import * as React from 'react';
-import { observer } from 'mobx-react';
-import Auth from './../../stores/Auth';
-import GenericScreenComponent from '../../components/generic/generic_screen';
+import * as React from 'react'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { SafeAreaView } from 'react-native-screens/experimental'
+import { observer } from 'mobx-react'
+import GenericScreenComponent from '../../components/generic/generic_screen'
 import App from '../../stores/App'
-
+import Auth from '../../stores/Auth'
 
 @observer
-export default class TimelineScreen extends React.Component{
+export default class TimelineScreen extends React.Component {
+  renderCrosspostingBanner() {
+    const dark = App.is_dark_mode()
+    return (
+      <SafeAreaView
+        edges={{ left: true, right: true }}
+        style={{ flex: 0, alignSelf: 'stretch', backgroundColor: dark ? '#34708E' : '#DAEDF6' }}
+      >
+        <View style={styles.banner}>
+          <Text accessibilityLiveRegion="polite" style={[styles.message, { color: dark ? '#FFF' : '#34708E' }]}>
+            Cross-posting has been reset and will need to be reauthorized.
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityHint="Opens cross-posting settings in your browser"
+            onPress={() => App.open_url('https://micro.blog/account/crossposting', true)}
+            style={[styles.button, { backgroundColor: App.theme_button_background_color(), borderColor: App.theme_section_background_color() }]}
+          >
+            <Text style={{ color: App.theme_button_text_color() }}>Show Cross-posting</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    )
+  }
 
   render() {
-    return(
-      <>
+    return (
       <GenericScreenComponent
         can_show_web_view={Auth.is_logged_in() && !Auth.is_selecting_user && !Auth.selected_user.muting?.is_sending_mute && !Auth.selected_user.muting?.is_sending_unmute && !App.should_reload_web_view()}
         endpoint="hybrid/posts"
         component_id={this.props.componentId}
         title="Timeline"
-      />
-      </>
+      >
+        {Auth.selected_user?.is_crossposting_reset && this.renderCrosspostingBanner()}
+      </GenericScreenComponent>
     )
   }
-
 }
+
+const styles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    columnGap: 12,
+    rowGap: 6
+  },
+  message: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 165
+  },
+  button: {
+    justifyContent: 'center',
+    minHeight: 44,
+    maxWidth: '100%',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 22,
+    borderWidth: 1
+  }
+})
