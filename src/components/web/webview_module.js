@@ -58,7 +58,7 @@ const WebViewModule = observer((props) => {
   const should_inject_web_view_padding = Platform.OS === 'ios' || Platform.OS === 'android'
   const web_view_bottom_padding = tabBarBottomInset(insets.bottom)
   const web_view_css_properties_javascript = `
-    (() => {
+    void function() {
       const bottom_padding = '${web_view_bottom_padding}px'
       const apply_bottom_padding = () => {
         document.documentElement.style.setProperty('--microblog-webview-bottom-padding', bottom_padding)
@@ -73,7 +73,7 @@ const WebViewModule = observer((props) => {
       if (!document.body) {
         document.addEventListener('DOMContentLoaded', apply_bottom_padding, { once: true })
       }
-    })()
+    }()
     true
   `
   const web_view_tap_guard_javascript = `
@@ -121,8 +121,8 @@ const WebViewModule = observer((props) => {
     meta.setAttribute('content', 'width=device-width, initial-scale=1')
     meta.setAttribute('name', 'viewport')
     document.getElementsByTagName('head')[0].appendChild(meta)
-    // Scale text instead of zooming the page so it wraps within the WebView.
-    document.documentElement.style.setProperty('-webkit-text-size-adjust', '${App.web_font_scale() * 100}%')
+    // WebKit can apply percentage text-size-adjust again to bold and italic text.
+    document.documentElement.style.setProperty('--hybrid-font-scale', '${App.web_font_scale()}')
     ${web_view_css_properties_javascript}
     ${web_view_tap_guard_javascript}
   ` : should_inject_web_view_padding ? `
