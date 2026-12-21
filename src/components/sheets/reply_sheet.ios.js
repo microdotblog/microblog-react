@@ -2,6 +2,7 @@ import * as React from 'react'
 import { observer } from 'mobx-react'
 import { View, TextInput, TouchableOpacity, Text } from 'react-native'
 import ActionSheet from 'react-native-actions-sheet'
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import Reply from '../../stores/Reply'
 import ReplyToolbar from '../keyboard/reply_toolbar'
 import App from '../../stores/App'
@@ -10,6 +11,8 @@ import LoadingComponent from '../generic/loading'
 
 @observer
 export default class ReplySheet extends React.Component {
+  static contextType = SafeAreaInsetsContext
+
   handleClose = () => {
     App.close_sheet('reply_sheet')
   }
@@ -22,6 +25,8 @@ export default class ReplySheet extends React.Component {
   }
 
   render() {
+    const { left = 0, right = 0 } = this.context ?? {}
+
     return (
       <ActionSheet
         id={this.props.sheetId}
@@ -37,7 +42,20 @@ export default class ReplySheet extends React.Component {
         onClose={() => Reply.set_sheet_open(false)}
         isModal={true}
       >
-        <View onAccessibilityEscape={this.handleClose} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingBottom: 12, borderBottomWidth: 1, borderColor: App.theme_border_color(), backgroundColor: App.theme_modal_background_color() }}>
+        <View
+          onAccessibilityEscape={this.handleClose}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingLeft: left + 12,
+            paddingRight: right + 12,
+            paddingBottom: 12,
+            borderBottomWidth: 1,
+            borderColor: App.theme_border_color(),
+            backgroundColor: App.theme_modal_background_color()
+          }}
+        >
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Close reply"
