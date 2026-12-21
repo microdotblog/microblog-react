@@ -1,7 +1,8 @@
-import ActionSheet from "react-native-actions-sheet";
 import * as React from 'react';
 import { observer } from 'mobx-react';
-import { View, Text, TouchableOpacity } from 'react-native'
+import { Text, TouchableOpacity } from 'react-native'
+import { ScrollView } from 'react-native-actions-sheet'
+import SafeAreaSheet from './safe_area_sheet'
 import Auth from './../../stores/Auth';
 import AccountSwitcher from '../menu/account_switcher'
 import MenuNavigation from '../menu/nav'
@@ -12,7 +13,7 @@ export default class SheetMenu extends React.Component{
   
   render() {
     return(
-      <ActionSheet
+      <SafeAreaSheet
         id={this.props.sheetId}
         snapPoints={[ 50, 100 ]}
         initialSnapIndex={1}
@@ -23,13 +24,10 @@ export default class SheetMenu extends React.Component{
           backgroundColor: App.theme_background_color_secondary()
         }}
       >
-        <View
-          style={{
+        <ScrollView
+          contentContainerStyle={{
             padding: 15,
             alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: 16,
-            backgroundColor: App.theme_background_color_secondary()
           }}
         >
           <MenuNavigation />
@@ -49,9 +47,8 @@ export default class SheetMenu extends React.Component{
                 <Text style={{ fontWeight: "700", color: "orange" }}>Please sign in to continue</Text>
               </TouchableOpacity>
           }
-          
-        </View>
-      </ActionSheet>
+        </ScrollView>
+      </SafeAreaSheet>
     )
   }
   

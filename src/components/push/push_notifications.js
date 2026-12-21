@@ -58,7 +58,7 @@ export default class PushNotifications extends React.Component{
                 </View>
               }
             </View>
-            <Text style={{ fontSize: 16, width: '80%', color: App.theme_text_color(), alignSelf: 'flex-start' }}>{notification.trimmed_message()}</Text>
+            <Text style={{ fontSize: 16, flex: 1, color: App.theme_text_color(), alignSelf: 'flex-start' }}>{notification.trimmed_message()}</Text>
             <TouchableOpacity
               onPress={() => Push.check_and_remove_notifications_with_post_id(notification.post_id)}
               style={{marginLeft: 10}}

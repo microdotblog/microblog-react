@@ -2,7 +2,7 @@ import * as React from 'react';
 import { observer } from 'mobx-react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
-import ActionSheet from "react-native-actions-sheet";
+import SafeAreaSheet from './safe_area_sheet'
 import Discover from '../../stores/Discover'
 import App from '../../stores/App'
 import SheetHeader from "./header";
@@ -28,13 +28,16 @@ export default class TagmojiMenu extends React.Component{
 								style={{
 									flexDirection: 'row',
 									alignItems: 'center',
-									width: '45%',
+									minWidth: '45%',
+									flexBasis: 145 * App.font_scale,
+									flexGrow: 1,
+									flexShrink: 1,
 									padding: 8,
 								}}
 								onPress={() => { App.close_sheet("tagmoji_menu"); App.navigate_to_screen("discover/topic", tagmoji) }}
 							>
 								<Text style={{ marginRight: 5, fontSize: 17 }}>{tagmoji.emoji}</Text>
-								<Text style={{ fontSize: 17, color: App.theme_text_color() }}>{tagmoji.name}</Text>
+								<Text style={{ flexShrink: 1, fontSize: 17, color: App.theme_text_color() }}>{tagmoji.name}</Text>
 							</TouchableOpacity>
 						)
 					}
@@ -46,7 +49,7 @@ export default class TagmojiMenu extends React.Component{
   
   render() {
     return(
-			<ActionSheet
+			<SafeAreaSheet
 				id={this.props.sheetId}
 				snapPoints={[40,95]}
 				initialSnapIndex={[0]}
@@ -66,7 +69,7 @@ export default class TagmojiMenu extends React.Component{
 			>
 				{this._return_tagmoji_menu()}
 			</ScrollView>
-			</ActionSheet>
+			</SafeAreaSheet>
 		)
   }
   

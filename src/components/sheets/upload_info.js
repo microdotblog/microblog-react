@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { observer } from 'mobx-react';
 import { TouchableOpacity, View, Text, TextInput, ActivityIndicator } from 'react-native';
-import ActionSheet, { SheetManager } from "react-native-actions-sheet";
+import { ScrollView, SheetManager } from 'react-native-actions-sheet'
+import SafeAreaSheet from './safe_area_sheet'
 import App from '../../stores/App'
 import Auth from '../../stores/Auth'
 import MicroPubApi from '../../api/MicroPubApi'
@@ -41,7 +42,7 @@ export default class UploadInfoSheet extends React.Component {
 
 	render() {
 		return (
-			<ActionSheet
+			<SafeAreaSheet
 				id={this.props.sheetId}
 				snapPoints={[50]}
 				initialSnapIndex={[1]}
@@ -52,13 +53,11 @@ export default class UploadInfoSheet extends React.Component {
 				  	backgroundColor: App.theme_background_color_secondary()
 				}}
 			>
-				<View
-					style={{
+				<ScrollView
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{
 						padding: 15,
-						justifyContent: 'center',
-						borderRadius: 16,
-						paddingBottom: 10,
-						marginBottom: 30
+						paddingBottom: 40
 					}}
 				>
 					<TouchableOpacity onPress={() => {
@@ -103,7 +102,7 @@ export default class UploadInfoSheet extends React.Component {
 								{this.state.alt_text}
 							</Text>
 						}
-						<View style={{ flexDirection: "row" }}>
+						<View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
 							<View style={{ alignSelf: "flex-start", marginRight: 10 }}>
 								<TouchableOpacity
 									style={{
@@ -150,8 +149,8 @@ export default class UploadInfoSheet extends React.Component {
 							}
 						</View>
 					</View>
-				</View>
-			</ActionSheet>
+				</ScrollView>
+			</SafeAreaSheet>
 		)
 	}
 }

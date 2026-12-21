@@ -2,11 +2,14 @@ import * as React from 'react'
 import { observer } from 'mobx-react'
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import ActionSheet, { SheetManager } from 'react-native-actions-sheet'
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import SchedulePicker, { defaultScheduleDate } from '../posts/schedule_picker'
 import App from '../../stores/App'
 
 @observer
 export default class SchedulePostSheet extends React.Component {
+  static contextType = SafeAreaInsetsContext
+
   initial_published = defaultScheduleDate()
 
   state = {
@@ -32,6 +35,7 @@ export default class SchedulePostSheet extends React.Component {
   }
 
   render() {
+    const { left = 0, right = 0 } = this.context ?? {}
     const { published, is_saving } = this.state
     const is_disabled = is_saving || published === this.initial_published || Date.parse(published) <= Date.now()
     const disabled_text_color = App.is_dark_mode() ? App.theme_button_disabled_text_color() : 'lightgray'
@@ -51,7 +55,15 @@ export default class SchedulePostSheet extends React.Component {
         containerStyle={{ backgroundColor: App.theme_background_color(), maxWidth: 420, alignSelf: 'center' }}
       >
         <ScrollView contentContainerStyle={{ padding: 16 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 12 }}>
+          {/* Inset just the controls so the inline calendar keeps all seven columns. */}
+          <View style={{
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            paddingLeft: left,
+            paddingRight: right,
+            marginBottom: 12
+          }}>
             <ActivityIndicator animating={is_saving} hidesWhenStopped={true} style={{ marginRight: 10 }} />
             <TouchableOpacity
               disabled={is_disabled}

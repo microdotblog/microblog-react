@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { observer } from 'mobx-react';
 import { View, Text, TouchableOpacity, Image, ScrollView } from 'react-native';
-import ActionSheet, { SheetManager } from "react-native-actions-sheet";
+import { SheetManager } from 'react-native-actions-sheet'
+import SafeAreaSheet from './safe_area_sheet'
 import Auth from '../../stores/Auth';
 import App from '../../stores/App'
 import CheckmarkIcon from '../../assets/icons/checkmark.png';
@@ -39,12 +40,12 @@ export default class PostsDestinationMenu extends React.Component{
             borderColor: App.theme_border_color()
           }}
         >
-          <Text style={ is_selected_blog ? { fontWeight: '700', color: App.theme_button_text_color() } : { color: App.theme_button_text_color() }}>
+          <Text style={{ flexShrink: 1, color: App.theme_button_text_color(), fontWeight: is_selected_blog ? '700' : '400' }}>
             {destination.name}
           </Text>
           {
             is_selected_blog ?
-              <Image source={CheckmarkIcon} style={{ width: 15, height: 15, tintColor: App.theme_button_text_color() }} />
+              <Image source={CheckmarkIcon} style={{ width: 15, height: 15, marginLeft: 8, tintColor: App.theme_button_text_color() }} />
             : null
           }
         </TouchableOpacity>
@@ -55,7 +56,7 @@ export default class PostsDestinationMenu extends React.Component{
   render() {
     if (Auth.selected_user == null) { return null; }
     return(
-      <ActionSheet
+      <SafeAreaSheet
         id={this.props.sheetId}
         useBottomSafeAreaPadding={true}
         gestureEnabled={true}
@@ -79,7 +80,7 @@ export default class PostsDestinationMenu extends React.Component{
             </View>
           </View>
         </ScrollView>
-      </ActionSheet>
+      </SafeAreaSheet>
     )
   }
   

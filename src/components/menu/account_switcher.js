@@ -36,6 +36,7 @@ export default class AccountSwitcher extends React.Component {
       >
         <View
           style={{
+            flex: 1,
             flexDirection: "row",
             justifyContent: "space-between",
             alignItems: "center",
@@ -48,7 +49,7 @@ export default class AccountSwitcher extends React.Component {
               style={{ width: 40, height: 40, borderRadius: 50 }}
             />
           </View>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text
               style={{
                 fontWeight: "600",
@@ -90,13 +91,14 @@ export default class AccountSwitcher extends React.Component {
                 alignItems: "center",
                 width: "100%",
                 justifyContent: "space-between",
-                marginLeft: 16,
+                paddingHorizontal: 16,
                 paddingBottom:
                   index === Auth.all_users_except_current().length - 1 ? 0 : 18,
               }}
             >
               <View
                 style={{
+                  flex: 1,
                   flexDirection: "row",
                   alignItems: "center",
                 }}
@@ -108,7 +110,7 @@ export default class AccountSwitcher extends React.Component {
                     style={{ width: 40, height: 40, borderRadius: 50 }}
                   />
                 </View>
-                <View>
+                <View style={{ flex: 1 }}>
                   <Text
                     style={{
                       fontWeight: "600",
@@ -147,11 +149,11 @@ export default class AccountSwitcher extends React.Component {
           width: "100%",
           justifyContent: "space-between",
           marginTop: Auth.users.length > 1 ? 10 : 0,
-          marginLeft: 16,
+          paddingHorizontal: 16,
           paddingTop: Auth.users.length > 1 ? 8 : 0,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
           {Platform.OS === "ios" ? (
             <View
               style={{
@@ -184,7 +186,7 @@ export default class AccountSwitcher extends React.Component {
             />
           )}
 
-          <Text style={{ color: App.theme_button_text_color(), marginLeft: 6 }}>
+          <Text style={{ flexShrink: 1, color: App.theme_button_text_color(), marginLeft: 6 }}>
             Add Account...
           </Text>
         </View>
@@ -225,7 +227,7 @@ export default class AccountSwitcher extends React.Component {
             justifyContent: "center",
           }}
         >
-          <Text style={{ color: App.theme_accent_color() }}>
+          <Text style={{ flexShrink: 1, textAlign: 'center', color: App.theme_accent_color() }}>
             {sign_out_wording}
           </Text>
         </View>

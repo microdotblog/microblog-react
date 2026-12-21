@@ -3,7 +3,7 @@ import { observer } from 'mobx-react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import App from '../../stores/App';
 import PushNotifications from "../push/push_notifications";
-import ActionSheet from "react-native-actions-sheet";
+import SafeAreaSheet from './safe_area_sheet'
 import Push from '../../stores/Push';
 
 @observer
@@ -11,7 +11,7 @@ export default class NotificationsSheetMenu extends React.Component{
   
   render() {
     return(
-      <ActionSheet
+      <SafeAreaSheet
         snapPoints={[40,95]}
         initialSnapIndex={[1]}
         id={this.props.sheetId}
@@ -27,7 +27,7 @@ export default class NotificationsSheetMenu extends React.Component{
           borderRadius: 16
         }}
       >
-        <View style={{ marginBottom: 15, justifyContent: "space-between", flexDirection: "row" }}>
+        <View style={{ marginBottom: 15, justifyContent: 'space-between', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Text style={{color: App.theme_text_color(), fontWeight: '600'}}>Notifications</Text>
           <TouchableOpacity style={{ color: App.theme_button_text_color() }} onPress={Push.remove_all_notifications}>
             <Text style={{color: App.theme_text_color()}}>Clear all</Text>
@@ -44,7 +44,7 @@ export default class NotificationsSheetMenu extends React.Component{
         >
           <PushNotifications />
         </ScrollView>
-      </ActionSheet>
+      </SafeAreaSheet>
     )
   }
   

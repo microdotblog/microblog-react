@@ -122,6 +122,16 @@ test.each([true, false])('the scheduling modal closes only after a successful sa
   expect(sheet.state.is_saving).toBe(false)
 })
 
+test('only the schedule controls move inside the side safe area', () => {
+  const sheet = new SchedulePostSheet({ sheetId: 'schedule_post_sheet' })
+  sheet.context = { left: 0, right: 84 }
+  const content = sheet.render().props.children
+  const [controls, picker] = content.props.children
+  expect(controls.props.style).toMatchObject({ paddingLeft: 0, paddingRight: 84 })
+  expect(content.props.contentContainerStyle).toEqual({ padding: 16 })
+  expect(picker.type).toBe(SchedulePicker)
+})
+
 test('saving preserves the handle and button layout while disabling repeated scheduling', async () => {
   jest.spyOn(App, 'is_dark_mode').mockReturnValue(true)
   let resolve_save

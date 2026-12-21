@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { observer } from 'mobx-react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
-import ActionSheet from "react-native-actions-sheet";
+import { ScrollView } from 'react-native-actions-sheet'
+import SafeAreaSheet from './safe_area_sheet'
 import Reporting from '../../stores/Reporting'
 import Auth from '../../stores/Auth';
 import App from '../../stores/App'
@@ -18,7 +19,7 @@ export default class ProfileMoreMenu extends React.Component{
     const is_loading = Auth.selected_user.muting?.is_sending_mute || Auth.selected_user.muting?.is_sending_unmute
 
     return(
-      <ActionSheet
+      <SafeAreaSheet
         id={this.props.sheetId}
         useBottomSafeAreaPadding={true}
         gestureEnabled={true}
@@ -26,12 +27,10 @@ export default class ProfileMoreMenu extends React.Component{
           backgroundColor: App.theme_background_color_secondary()
         }}
       >
-        <View
-          style={{
+        <ScrollView
+          contentContainerStyle={{
             padding: 15,
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: 16
+            alignItems: 'center'
           }}
         >
           <View style={{width: "100%", marginBottom: 15}}>
@@ -67,7 +66,7 @@ export default class ProfileMoreMenu extends React.Component{
                 is_loading ?
                   <ActivityIndicator size="small" color="#1F2937" />
                   :
-                  <Text style={{ color: App.theme_button_text_color() }}>
+                  <Text style={{ color: App.theme_button_text_color(), flexShrink: 1 }}>
                     {is_muted ? `Unmute @${username}` : `Mute @${username}`}
                   </Text>
               }
@@ -99,7 +98,7 @@ export default class ProfileMoreMenu extends React.Component{
                 is_loading ?
                   <ActivityIndicator size="small" color="#fff" />
                   :
-                  <Text style={{ color: "#fff" }}>
+                  <Text style={{ color: "#fff", flexShrink: 1 }}>
                     {is_blocked ? `Unblock @${username}` : `Block @${username}`}
                   </Text>
               }
@@ -130,12 +129,12 @@ export default class ProfileMoreMenu extends React.Component{
                 Reporting.is_sending_report ?
                   <ActivityIndicator size="small" color="#fff" />
                   :
-                  <Text style={{ color: 'white' }}>Report @{username}</Text>
+                  <Text style={{ color: 'white', flexShrink: 1 }}>Report @{username}</Text>
               }
             </TouchableOpacity>
           </View>
-        </View>
-      </ActionSheet>
+        </ScrollView>
+      </SafeAreaSheet>
     )
   }
 }

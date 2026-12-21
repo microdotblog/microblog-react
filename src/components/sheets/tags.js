@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { observer } from 'mobx-react';
 import { ScrollView, TouchableOpacity, Text, Platform, TextInput, Keyboard, View } from 'react-native';
-import ActionSheet from "react-native-actions-sheet";
+import SafeAreaSheet from './safe_area_sheet'
 import App from '../../stores/App'
 import Auth from '../../stores/Auth'
 import { SvgXml } from 'react-native-svg';
@@ -53,7 +53,8 @@ export default class TagsMenu extends React.Component{
               xml='<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6Z" /></svg>'
             />
           }
-          <Text style={{ 
+          <Text style={{
+            flexShrink: 1,
             color: App.theme_button_text_color(),
             ...Platform.select({
               android: {
@@ -71,7 +72,7 @@ export default class TagsMenu extends React.Component{
   
   render() {
     return(
-      <ActionSheet
+      <SafeAreaSheet
         id={this.props.sheetId}
         snapPoints={[40,95]}
         initialSnapIndex={[1]}
@@ -113,7 +114,7 @@ export default class TagsMenu extends React.Component{
             borderRadius: 15,
             paddingHorizontal: 15,
             paddingVertical: 4,
-            minWidth: "100%",
+            width: "100%",
             color: App.theme_text_color()
           }}
           onSubmitEditing={Keyboard.dismiss}
@@ -124,7 +125,7 @@ export default class TagsMenu extends React.Component{
       <ScrollView keyboardShouldPersistTaps={'always'} style={{maxHeight: 700, marginBottom: 25, paddingHorizontal: 25}} {...this.scrollHandlers}>
         {this._render_tags()}
       </ScrollView>
-      </ActionSheet>
+      </SafeAreaSheet>
     )
   }
   

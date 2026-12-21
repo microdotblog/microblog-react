@@ -15,7 +15,7 @@ import {
   KeyboardAvoidingView as RNKeyboardAvoidingView,
 } from 'react-native'
 import { Image } from 'expo-image'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appleAuth } from '@invertase/react-native-apple-authentication'
 import { SFSymbol } from 'react-native-sfsymbols'
 import Animated, {
@@ -578,6 +578,8 @@ function TokenSignInModal({
   submit_label = 'Continue',
   visible = false,
 }) {
+  const { left, right } = useSafeAreaInsets()
+
   return (
     <Modal
       animationType="fade"
@@ -589,7 +591,7 @@ function TokenSignInModal({
     >
       <RNKeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalRoot}
+        style={[styles.modalRoot, { paddingLeft: left + 20, paddingRight: right + 20 }]}
       >
         <Pressable
           accessibilityLabel="Dismiss sign-in dialog"
@@ -599,7 +601,9 @@ function TokenSignInModal({
           style={styles.modalBackdrop}
         />
 
-        <View
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.modalContent}
           style={[
             styles.modalCard,
             {
@@ -678,7 +682,7 @@ function TokenSignInModal({
               </Text>
             </Pressable>
           </View>
-        </View>
+        </ScrollView>
       </RNKeyboardAvoidingView>
     </Modal>
   )
@@ -777,6 +781,9 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderRadius: 26,
     borderWidth: 1,
+    flexGrow: 0,
+  },
+  modalContent: {
     gap: 16,
     padding: 20,
   },
@@ -802,7 +809,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(18, 13, 7, 0.2)',
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 20,
   },
   modalTitle: {
     fontSize: 26,
