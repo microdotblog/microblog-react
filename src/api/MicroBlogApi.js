@@ -20,6 +20,8 @@ export const DUPLICATE_REPLY = 11;
 export const APPLE_USERNAME_REQUIRED = 12;
 export let CURRENT_REPLY_ID = 0;
 
+const PUSH_ENV = Platform.OS === 'ios' ? (__DEV__ ? 'dev' : 'prod') : 'production'
+
 axios.defaults.baseURL = API_URL;
 
 class MicroBlogApi {
@@ -337,77 +339,51 @@ class MicroBlogApi {
 		return unmute;
 	}
 	
+  push_form(push_token) {
+    const form = new FormData()
+    form.append('device_token', push_token)
+    form.append('push_env', PUSH_ENV)
+    form.append('app_name', APP_NAME)
+    return form
+  }
+
   async register_push(push_token, user_token) {
-    console.log('MicroBlogApi:register_push', push_token);
-    const push = axios
-      .post(`/users/push/register`, "", {
-        headers: { Authorization: `Bearer ${user_token}` },
-        params: {
-          device_token: push_token,
-          push_env: Platform.OS === 'ios' ? (__DEV__ ? "dev" : "prod") : "production",
-          app_name: APP_NAME
-        }
+    try {
+      const response = await axios.post('/users/push/register', this.push_form(push_token), {
+        headers: { Authorization: `Bearer ${user_token}` }
       })
-      .then(response => {
-        console.log('MicroBlogApi:register_push:data', response.data);
-        if (response.data.status === 'success') {
-          return true;
-        }
-        return API_ERROR;
-      })
-      .catch(error => {
-        console.log(error);
-        return API_ERROR;
-      });
-    return push;
+      return response.data.status === 'success' ? true : API_ERROR
+    } catch {
+      return API_ERROR
+    }
   }
 
   async unregister_push(push_token, user_token) {
-    console.log('MicroBlogApi: unregister_push', push_token);
-    const push = axios
-      .post(`/users/push/unregister`, "", {
+    try {
+      await axios.post('/users/push/unregister', this.push_form(push_token), {
+        headers: { Authorization: `Bearer ${user_token}` }
+      })
+      return true
+    } catch (error) {
+      return error.response?.status === 404 ? true : API_ERROR
+    }
+  }
+
+  async get_push_info(user_token) {
+    try {
+      const response = await axios.get('/users/push/info', {
         headers: { Authorization: `Bearer ${user_token}` },
         params: {
-          device_token: push_token,
-          push_env: Platform.OS === 'ios' ? (__DEV__ ? "dev" : "prod") : "production",
+          push_env: PUSH_ENV,
           app_name: APP_NAME
         }
       })
-      .then(response => {
-        console.log('MicroBlogApi:unregister_push:data', response.data);
-        return true;
-      })
-      .catch(error => {
-        console.log('MicroBlogApi:unregister_push:error', error.response?.status, error.response?.data);
-        if (error.response?.status === 404) {
-          return true;
-        }
-        return API_ERROR;
-      });
-    return push;
+      return response.data
+    } catch {
+      return API_ERROR
+    }
   }
-  
-  async get_push_info(user_token, device_token = null) {
-    console.log('MicroBlogApi:get_push_info', device_token);
-    const data = axios
-      .get(`/users/push/info`, {
-        headers: { Authorization: `Bearer ${user_token}` },
-        params: {
-          device_token: device_token,
-          push_env: Platform.OS === 'ios' ? (__DEV__ ? "dev" : "prod") : "production",
-          app_name: APP_NAME
-        }
-      })
-      .then(response => {
-        return response.data;
-      })
-      .catch(error => {
-        console.log('MicroBlogApi:get_push_info:error', error.response?.status, error.response?.data);
-        return API_ERROR;
-      });
-    return data;
-  }
-	
+
 	async get_replies() {
 		console.log('MicroBlogApi: get_replies');
 		const push = axios

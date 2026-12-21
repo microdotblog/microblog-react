@@ -5,6 +5,7 @@ import MicroBlogApi, { API_ERROR } from '../../src/api/MicroBlogApi'
 
 jest.mock('axios', () => ({
   defaults: {},
+  get: jest.fn(),
   post: jest.fn()
 }))
 
@@ -107,5 +108,51 @@ describe('Post conversation lookup', () => {
   test('handles network failures', async () => {
     fetch.mockRejectedValue(new Error('Offline'))
     await expect(MicroBlogApi.get_conversation_id_for_url('https://alice.example/post.html')).resolves.toBe(API_ERROR)
+  })
+})
+
+describe('Push registration privacy', () => {
+  const token = 'device:private+token/with=special&characters'
+  const headers = { Authorization: 'Bearer account-token' }
+  const appName = Platform.OS === 'ios' ? 'Micro.blog for iOS' : 'Micro.blog for Android'
+  const pushEnv = Platform.OS === 'ios' ? (__DEV__ ? 'dev' : 'prod') : 'production'
+
+  beforeEach(() => {
+    axios.post.mockReset()
+    axios.get.mockReset()
+    jest.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => jest.restoreAllMocks())
+
+  test.each(['register', 'unregister'])('sends %s parameters only in the form body', async action => {
+    axios.post.mockResolvedValue({ data: { status: 'success', device: { token } } })
+    await expect(MicroBlogApi[action + '_push'](token, 'account-token')).resolves.toBe(true)
+    expect(axios.post).toHaveBeenCalledWith('/users/push/' + action, expect.any(FormData), { headers })
+    const form = axios.post.mock.calls[0][1]
+    expect(form.get('device_token')).toBe(token)
+    expect(form.get('push_env')).toBe(pushEnv)
+    expect(form.get('app_name')).toBe(appName)
+    expect(console.log).not.toHaveBeenCalled()
+  })
+
+  test('loads devices without putting a token in the URL or logging the response', async () => {
+    axios.get.mockResolvedValue({ data: [{ token }] })
+    await expect(MicroBlogApi.get_push_info('account-token')).resolves.toEqual([{ token }])
+    expect(axios.get).toHaveBeenCalledWith('/users/push/info', {
+      headers, params: { push_env: pushEnv, app_name: appName }
+    })
+    expect(console.log).not.toHaveBeenCalled()
+  })
+
+  test('treats missing devices as unregistered and keeps errors private', async () => {
+    const error = { config: { headers }, response: { status: 500, data: { token } } }
+    axios.post.mockRejectedValueOnce({ response: { status: 404 } }).mockRejectedValue(error)
+    axios.get.mockRejectedValue(error)
+    await expect(MicroBlogApi.unregister_push(token, 'account-token')).resolves.toBe(true)
+    await expect(MicroBlogApi.unregister_push(token, 'account-token')).resolves.toBe(API_ERROR)
+    await expect(MicroBlogApi.register_push(token, 'account-token')).resolves.toBe(API_ERROR)
+    await expect(MicroBlogApi.get_push_info('account-token')).resolves.toBe(API_ERROR)
+    expect(console.log).not.toHaveBeenCalled()
   })
 })

@@ -17,11 +17,9 @@ export default Notification = types.model('Notification', {
 .actions(self => ({
 
 	hydrate: flow(function* () {
-		console.log("Notification:hydrate")
 		if (self.from_username) {
 			const profile = yield MicroBlogApi.get_profile(self.from_username)
 			if (profile) {
-				console.log("Notification:hydrate:profile", profile.author?.avatar)
 				self.from_avatar_url = profile.author?.avatar
 			}
 		}
@@ -32,7 +30,6 @@ export default Notification = types.model('Notification', {
 	}),
 
 	handle_action: flow(function* () { 
-		console.log("Notification:handle_action", self, self.local_user())
 		if (self.local_user() != null) {
 			if (Auth.selected_user !== self.local_user()) {
 				yield Auth.select_user(self.local_user())

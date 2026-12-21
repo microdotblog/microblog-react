@@ -24,7 +24,6 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider, UNUserNotifi
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    NSLog("PushDebug:didFinishLaunchingWithOptions launchOptions=%@", String(describing: launchOptions))
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -49,13 +48,11 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider, UNUserNotifi
 
   // Required for the register event.
   public override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-    NSLog("PushDebug:didRegisterForRemoteNotificationsWithDeviceToken")
     RNCPushNotificationIOS.didRegisterForRemoteNotifications(withDeviceToken: deviceToken)
   }
 
   // Required for the notification event. You must call the completion handler after handling the remote notification.
   public override func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable : Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-    NSLog("PushDebug:didReceiveRemoteNotification userInfo=%@", String(describing: userInfo))
     RNCPushNotificationIOS.didReceiveRemoteNotification(userInfo, fetchCompletionHandler: completionHandler)
   }
 
@@ -74,11 +71,6 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider, UNUserNotifi
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    NSLog(
-      "PushDebug:userNotificationCenter:didReceive response action=%@ userInfo=%@",
-      response.actionIdentifier,
-      String(describing: response.notification.request.content.userInfo)
-    )
     RNCPushNotificationIOS.didReceive(response)
     completionHandler()
   }
@@ -88,10 +80,6 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider, UNUserNotifi
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    NSLog(
-      "PushDebug:userNotificationCenter:willPresent userInfo=%@",
-      String(describing: notification.request.content.userInfo)
-    )
     completionHandler([.badge, .sound, .banner, .list])
   }
 }

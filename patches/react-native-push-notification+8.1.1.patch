@@ -141,28 +141,34 @@ index 350758e57156b7bb67426804586a764ec5062ca1..e80292d8624654fcac0f5dd35370b88e
                      .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                      .emit(eventName, params);
 diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
-index ca78c0363ffa66abf074f6b8ef3e4c722e272561..1abc8640b0ad8b7c567a0c92bfdd9dc786de884d 100644
+index ca78c0363ffa66abf074f6b8ef3e4c722e272561..d7185c9a7ee05b8b88eb05a49a11343f276610a2 100644
 --- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
 +++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationListenerService.java
-@@ -3,14 +3,9 @@ package com.dieam.reactnativepushnotification.modules;
+@@ -3,18 +3,9 @@
  import com.google.firebase.messaging.FirebaseMessagingService;
  import com.google.firebase.messaging.RemoteMessage;
 
 -import android.os.Handler;
 -import android.os.Looper;
- import android.util.Log;
-
+-import android.util.Log;
+-
 -import com.facebook.react.ReactApplication;
 -import com.facebook.react.ReactInstanceManager;
  import com.facebook.react.bridge.Arguments;
 -import com.facebook.react.bridge.ReactApplicationContext;
  import com.facebook.react.bridge.ReactContext;
  import com.facebook.react.bridge.WritableMap;
+-
+-import static com.dieam.reactnativepushnotification.modules.RNPushNotification.LOG_TAG;
 
-@@ -38,33 +33,11 @@ public class RNPushNotificationListenerService extends FirebaseMessagingService
+ public class RNPushNotificationListenerService extends FirebaseMessagingService {
+
+@@ -36,35 +27,11 @@
+     public void onNewToken(String token) {
+         final String deviceToken = token;
          final FirebaseMessagingService serviceRef = (this.mFirebaseServiceDelegate == null) ? this : this.mFirebaseServiceDelegate;
-         Log.d(LOG_TAG, "Refreshed token: " + deviceToken);
-
+-        Log.d(LOG_TAG, "Refreshed token: " + deviceToken);
+-
 -        Handler handler = new Handler(Looper.getMainLooper());
 -        handler.post(new Runnable() {
 -            public void run() {
@@ -197,17 +203,17 @@ index ca78c0363ffa66abf074f6b8ef3e4c722e272561..1abc8640b0ad8b7c567a0c92bfdd9dc7
 
          WritableMap params = Arguments.createMap();
 diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
-index 721ca40cc44a558cbf3cd083849407bcf01ddd79..3b4d83c7122c425751d9e861bd01b8ca02dc5fa3 100644
+index 721ca40cc44a558cbf3cd083849407bcf01ddd79..4b265fadb00845b0b8e117264985a4792c02c541 100644
 --- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
 +++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNReceivedMessageHandler.java
-@@ -7,18 +7,12 @@ import android.app.ActivityManager;
+@@ -7,18 +7,11 @@
  import android.app.ActivityManager.RunningAppProcessInfo;
  import android.app.Application;
  import android.os.Bundle;
 -import android.os.Handler;
 -import android.os.Looper;
  import android.content.Context;
- import android.util.Log;
+-import android.util.Log;
  import android.net.Uri;
  import androidx.annotation.NonNull;
  import androidx.core.app.NotificationCompat;
@@ -219,10 +225,20 @@ index 721ca40cc44a558cbf3cd083849407bcf01ddd79..3b4d83c7122c425751d9e861bd01b8ca
  import com.facebook.react.bridge.ReactContext;
 
  import org.json.JSONObject;
-@@ -128,36 +122,11 @@ public class RNReceivedMessageHandler {
+@@ -28,7 +21,6 @@
+ import java.security.SecureRandom;
 
-         Log.v(LOG_TAG, "onMessageReceived: " + bundle);
+ import static android.content.Context.ACTIVITY_SERVICE;
+-import static com.dieam.reactnativepushnotification.modules.RNPushNotification.LOG_TAG;
 
+ public class RNReceivedMessageHandler {
+     private FirebaseMessagingService mFirebaseMessagingService;
+@@ -126,38 +118,11 @@
+
+         bundle.putParcelable("data", dataBundle);
+
+-        Log.v(LOG_TAG, "onMessageReceived: " + bundle);
+-
 -        // We need to run this on the main thread, as the React code assumes that is true.
 -        // Namely, DevServerHelper constructs a Handler() without a Looper, which triggers:
 -        // "Can't create handler inside thread that has not called Looper.prepare()"
@@ -259,3 +275,82 @@ index 721ca40cc44a558cbf3cd083849407bcf01ddd79..3b4d83c7122c425751d9e861bd01b8ca
 
          // If notification ID is not provided by the user for push notification, generate one at random
          if (bundle.getString("id") == null) {
+@@ -183,8 +148,6 @@
+         }
+
+         if (config.getNotificationForeground() || !isForeground) {
+-            Log.v(LOG_TAG, "sendNotification: " + bundle);
+-
+             pushNotificationHelper.sendToNotificationCentre(bundle);
+         }
+     }
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationPublisher.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationPublisher.java
+index c779f5fb24766a984bbfcc2c016360ee214662f1..b6c4fc27e4dce16a1d9caae85bc85681f359b009 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationPublisher.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationPublisher.java
+@@ -24,8 +24,6 @@
+
+         final Bundle bundle = intent.getExtras();
+
+-        Log.v(LOG_TAG, "onMessageReceived: " + bundle);
+-
+         handleLocalNotification(context, bundle);
+     }
+
+@@ -40,8 +38,6 @@
+         Application applicationContext = (Application) context.getApplicationContext();
+         RNPushNotificationHelper pushNotificationHelper = new RNPushNotificationHelper(applicationContext);
+
+-        Log.v(LOG_TAG, "sendNotification: " + bundle);
+-
+         pushNotificationHelper.sendToNotificationCentre(bundle);
+     }
+ }
+\ No newline at end of file
+diff --git a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationHelper.java b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationHelper.java
+index 248ff0825af89ce82e2c7346ef1edc104b06c91c..ad9ed170b24d9f642d7da09b03bfb520c90d3903 100644
+--- a/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationHelper.java
++++ b/android/src/main/java/com/dieam/reactnativepushnotification/modules/RNPushNotificationHelper.java
+@@ -207,7 +207,6 @@
+
+             if (bundle.getString("message") == null) {
+                 // this happens when a 'data' notification is received - we do not synthesize a local notification in this case
+-                Log.d(LOG_TAG, "Ignore this message if you sent data-only notification. Cannot send to notification centre because there is no 'message' field in: " + bundle);
+                 return;
+             }
+
+@@ -502,7 +501,7 @@
+             try {
+                 actionsArray = bundle.getString("actions") != null ? new JSONArray(bundle.getString("actions")) : null;
+             } catch (JSONException e) {
+-                Log.e(LOG_TAG, "Exception while converting actions to JSON object.", e);
++                Log.e(LOG_TAG, "Exception while converting actions to JSON object.");
+             }
+
+             if (actionsArray != null) {
+@@ -515,7 +514,7 @@
+                     try {
+                         action = actionsArray.getString(i);
+                     } catch (JSONException e) {
+-                        Log.e(LOG_TAG, "Exception while getting action from actionsArray.", e);
++                        Log.e(LOG_TAG, "Exception while getting action from actionsArray.");
+                         continue;
+                     }
+
+@@ -600,7 +599,7 @@
+             // late by many minutes.
+             this.scheduleNextNotificationIfRepeating(bundle);
+         } catch (Exception e) {
+-            Log.e(LOG_TAG, "failed to send push notification", e);
++            Log.e(LOG_TAG, "failed to send push notification");
+         }
+     }
+
+@@ -767,6 +766,6 @@
+
+                 scheduled.pushMap(notificationMap);
+             } catch (JSONException e) {
+-                Log.e(LOG_TAG, e.getMessage());
++                Log.e(LOG_TAG, "Could not read scheduled notification");
+             }
+         }
