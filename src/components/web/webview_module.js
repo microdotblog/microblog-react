@@ -22,6 +22,8 @@ import {
 import { tabBarBottomInset } from '../../utils/ui'
 
 const FOCUS_SETTLE_TIMEOUT_MS = 120
+const REFRESH_TIMEOUT_MS = 8000
+const PAGE_READY_MESSAGE = '__microblog_page_ready__'
 
 const WebViewModule = observer((props) => {
   const insets = useSafeAreaInsets()
@@ -44,6 +46,7 @@ const WebViewModule = observer((props) => {
     is_loading: true,
     is_initial_load: true,
     loading_progress: 0,
+    refresh_status: null,
   })
 
   const web_url = "https://micro.blog"
@@ -125,6 +128,11 @@ const WebViewModule = observer((props) => {
     document.documentElement.style.setProperty('--hybrid-font-scale', '${App.web_font_scale()}')
     ${web_view_css_properties_javascript}
     ${web_view_tap_guard_javascript}
+    // WebKit runs this at document end, before slow images and videos finish.
+    if (document.querySelector('html.hybrid body > .container')) {
+      window.ReactNativeWebView?.postMessage('${PAGE_READY_MESSAGE}')
+    }
+    true
   ` : should_inject_web_view_padding ? `
     ${web_view_css_properties_javascript}
     ${web_view_tap_guard_javascript}
@@ -184,6 +192,43 @@ const WebViewModule = observer((props) => {
     }
   }, [should_inject_web_view_padding, web_view_css_properties_javascript])
 
+  const retryRefresh = React.useCallback(() => {
+    // The old document can still respond to JavaScript after a stalled reload.
+    // Start a fresh request in just this WebView, keeping the signed-in session.
+    setState(prev => ({ ...prev, refresh_status: 'retrying', is_loading: true, loading_progress: 0 }))
+    set_web_view_recovery(recovery => recovery + 1)
+  }, [])
+
+  React.useEffect(() => {
+    if (!isFocused || app_state !== 'active' || is_reply_sheet_open ||
+        (state.refresh_status !== 'pending' && state.refresh_status !== 'retrying')) {
+      return
+    }
+
+    const timeout = setTimeout(() => {
+      if (state.refresh_status === 'pending') {
+        retryRefresh()
+      }
+      else {
+        setState(prev => ({ ...prev, refresh_status: 'failed', is_loading: false }))
+      }
+    }, REFRESH_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [state.refresh_status, web_view_key, isFocused, app_state, is_reply_sheet_open, retryRefresh])
+
+  const pageLoaded = ({ nativeEvent: { url } }) => {
+    if (!is_webview_endpoint_url({ endpoint: props.endpoint, url })) {
+      return
+    }
+
+    health_check.cancel()
+    needsHealthCheckRef.current = false
+    hasLoadedPageRef.current = true
+    if (state.refresh_status) {
+      setState(prev => ({ ...prev, refresh_status: null, is_loading: false, loading_progress: 1 }))
+    }
+  }
+
   const on_refresh = () => {
     setState(prevState => {
       if (!prevState.is_initial_load) {
@@ -213,6 +258,7 @@ const WebViewModule = observer((props) => {
       ...prevState,
       is_loading: true,
       loading_progress: 0,
+      refresh_status: null,
     }))
 
     return true
@@ -257,7 +303,7 @@ const WebViewModule = observer((props) => {
   }
 
   const _webview = () => {
-    return (
+    const web_view = (
       <WebView
         key={web_view_key}
         ref={webViewRef}
@@ -267,10 +313,11 @@ const WebViewModule = observer((props) => {
         pullToRefreshEnabled={should_use_native_pull_to_refresh}
         decelerationRate={0.998}
         startInLoadingState={true}
-        renderLoading={() => (
+        renderLoading={() => Platform.OS === 'ios' && !state.is_initial_load ? null : (
           <View style={{ flex: 1, backgroundColor: App.theme_background_color() }} />
         )}
-        onLoadStart={() => {
+        onLoadStart={({ nativeEvent }) => {
+          const is_refresh = Platform.OS === 'ios' && !state.is_initial_load && nativeEvent.navigationType === 'reload'
           health_check.cancel()
           needsHealthCheckRef.current = false
           hasLoadedPageRef.current = false
@@ -279,14 +326,11 @@ const WebViewModule = observer((props) => {
               ...prevState,
               is_loading: true,
               loading_progress: 0,
+              refresh_status: is_refresh ? 'pending' : prevState.refresh_status,
             }
           })
         }}
-        onLoad={() => {
-          health_check.cancel()
-          needsHealthCheckRef.current = false
-          hasLoadedPageRef.current = true
-        }}
+        onLoad={pageLoaded}
         onLoadProgress={(event) => {
           try {
             if (event && event.nativeEvent && typeof event.nativeEvent.progress === 'number') {
@@ -300,6 +344,10 @@ const WebViewModule = observer((props) => {
           }
         }}
         onLoadEnd={(event) => {
+          // A late finish for a refreshed page shouldn't scroll back to the top.
+          if (state.refresh_status || (Platform.OS === 'ios' && !state.is_loading && !state.is_initial_load)) {
+            return
+          }
           const url = event?.nativeEvent?.url || ''
           const isSigninUrl = is_signin_webview_path(url)
           const isActualEndpoint = is_webview_endpoint_url({ endpoint: props.endpoint, url })
@@ -380,12 +428,24 @@ const WebViewModule = observer((props) => {
           }
         }}
         onMessage={(event) => {
-          if (!health_check.handleMessage(event.nativeEvent.data)) {
-            App.handle_web_view_message(event.nativeEvent.data)
+          const { data } = event.nativeEvent
+          if (data === PAGE_READY_MESSAGE) {
+            if (state.refresh_status) {
+              pageLoaded(event)
+            }
+            return
+          }
+          if (!health_check.handleMessage(data)) {
+            App.handle_web_view_message(data)
           }
         }}
         onError={(event) => {
           console.log("WebViewModule:onError", event?.nativeEvent)
+          if (state.refresh_status) {
+            // A network failure during refresh already shows the WebView's retry UI.
+            setState(prev => ({ ...prev, refresh_status: null, is_loading: false }))
+            return
+          }
           trigger_webview_recovery(event?.nativeEvent?.url ?? source_uri)
         }}
         onHttpError={(event) => {
@@ -413,6 +473,15 @@ const WebViewModule = observer((props) => {
         injectedJavaScriptBeforeContentLoaded={should_inject_web_view_padding ? web_view_css_properties_javascript : null}
         onContentProcessDidTerminate={onContentProcessDidTerminate}
       />
+    )
+
+    return (
+      <>
+        {web_view}
+        {state.refresh_status === 'failed' && (
+          <WebErrorViewModule error_name="The request timed out." on_retry={retryRefresh} />
+        )}
+      </>
     )
   }
 
