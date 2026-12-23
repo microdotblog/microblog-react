@@ -1,8 +1,11 @@
-import { Alert } from 'react-native'
+import * as React from 'react'
+import { Alert, Platform, StyleSheet } from 'react-native'
 import ContextMenu from 'react-native-context-menu-view'
 import Clipboard from '@react-native-clipboard/clipboard'
 import ReplyCell from '../../src/components/cells/reply_cell'
 import PostCell from '../../src/components/cells/post_cell'
+import PageCell from '../../src/components/cells/page_cell'
+import SwipeableRow from '../../src/components/cells/swipeable_row'
 import App from '../../src/stores/App'
 import Auth from '../../src/stores/Auth'
 import MicroBlogApi, { API_ERROR } from '../../src/api/MicroBlogApi'
@@ -11,7 +14,8 @@ jest.mock('mobx-react', () => ({ observer: component => component }))
 jest.mock('react-native-context-menu-view', () => 'ContextMenu')
 jest.mock('react-native-gesture-handler/Swipeable', () => 'Swipeable')
 jest.mock('react-native-gesture-handler', () => ({ RectButton: 'RectButton' }))
-jest.mock('react-native-svg', () => ({ SvgXml: 'SvgXml' }))
+jest.mock('react-native-sfsymbols', () => ({ SFSymbol: 'SFSymbol' }))
+jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }))
 jest.mock('@react-native-clipboard/clipboard', () => ({ setString: jest.fn() }))
 jest.mock('react-native-simple-toast', () => ({ showWithGravity: jest.fn(), SHORT: 0, CENTER: 1 }))
 jest.mock('../../src/components/common/MBImage', () => 'MBImage')
@@ -22,6 +26,8 @@ jest.mock('../../src/stores/App', () => ({
   open_sheet: jest.fn(),
   theme_alt_background_div_color: () => '#ccc',
   theme_background_color_secondary: () => '#fff',
+  theme_section_background_color: () => '#eee',
+  theme_button_text_color: () => '#111',
   theme_text_color: () => '#000',
   theme_default_font_size: () => 16
 }))
@@ -85,14 +91,61 @@ test('a reply without a URL cannot copy or open a missing link', () => {
   expect(App.open_url).not.toHaveBeenCalled()
 })
 
+function swipeLeft(cell) {
+  const row = cell.render()
+  expect(row.type).toBe(SwipeableRow)
+  const swipeable = new SwipeableRow(row.props).render()
+  const close = jest.fn()
+  const actions = swipeable.props.renderRightActions({ interpolate: () => 1 }, null, { close })
+  return { actions, buttons: React.Children.toArray(actions.props.children), close }
+}
+
 test('VoiceOver can delete a reply from its row without focusing the swipe buttons', () => {
   const reply = makeReply()
-  const swipeable = new ReplyCell({ reply }).render()
-  expect(swipeable.props.renderRightActions({ interpolate: jest.fn() }).props.accessibilityElementsHidden).toBe(true)
+  const cell = new ReplyCell({ reply })
+  const { actions, buttons } = swipeLeft(cell)
+  expect(actions.props.accessibilityElementsHidden).toBe(true)
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].props.children[1].props.children).toBe('Delete')
 
-  const row = swipeable.props.children.props.children
+  const row = cell.render().props.children.props.children
   row.props.onAccessibilityAction({ nativeEvent: { actionName: 'Delete' } })
   expect(reply.trigger_delete).toHaveBeenCalledTimes(1)
+})
+
+test.each(['ios', 'android'])('drafts reveal circular Publish and Delete buttons on %s', platform => {
+  jest.replaceProperty(Platform, 'OS', platform)
+  const service = { publish_draft: jest.fn(), trigger_post_delete: jest.fn() }
+  Auth.selected_user = { posting: { selected_service: service } }
+  const post = {
+    post_status: 'draft', is_draft: () => true, images_from_content: () => [],
+    plain_text_content: () => 'Draft', nice_local_published_date: () => 'Today'
+  }
+  const { buttons, close } = swipeLeft(new PostCell({ post }))
+  expect(buttons).toHaveLength(2)
+  for (const [index, button] of buttons.entries()) {
+    const [circle, label] = button.props.children
+    expect(label.props.children).toBe(index === 0 ? 'Publish' : 'Delete')
+    expect(StyleSheet.flatten(circle.props.style)).toMatchObject({ width: 44, height: 44, borderRadius: 22 })
+    expect(circle.props.children.type).toBe(platform === 'ios' ? 'SFSymbol' : 'Svg')
+  }
+  buttons[0].props.onPress()
+  expect(service.publish_draft).toHaveBeenCalledWith(post)
+  expect(service.trigger_post_delete).not.toHaveBeenCalled()
+  buttons[1].props.onPress()
+  expect(service.trigger_post_delete).toHaveBeenCalledWith(post)
+  expect(close).toHaveBeenCalledTimes(2)
+})
+
+test('the page swipe button opens the delete confirmation for that page', () => {
+  const service = { trigger_page_delete: jest.fn() }
+  Auth.selected_user = { posting: { selected_service: service } }
+  const page = { images_from_content: () => [], plain_text_content: () => 'About', nice_local_published_date: () => 'Today' }
+  const { buttons, close } = swipeLeft(new PageCell({ page }))
+  expect(buttons).toHaveLength(1)
+  buttons[0].props.onPress()
+  expect(service.trigger_page_delete).toHaveBeenCalledWith(page)
+  expect(close).toHaveBeenCalledTimes(1)
 })
 
 const published_post = { uid: 'blog-post-987', post_status: 'published', published: '2020-01-01T12:00:00Z', url: 'https://alice.example/post.html' }
