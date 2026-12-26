@@ -16,6 +16,8 @@ import { Alert, Platform } from 'react-native'
 import Auth from './Auth'
 import App from './App'
 
+const OAUTH_CALLBACK_GRACE_MS = 5000
+
 const Login = types.model('Login', {
   input_value: types.optional(types.string, ""),
   is_loading: types.optional(types.boolean, false),
@@ -24,6 +26,7 @@ const Login = types.model('Login', {
   error_message: types.maybeNull(types.string),
   did_trigger_login_from_url: types.optional(types.boolean, false),
   pending_oauth_state: types.maybeNull(types.string),
+  oauth_expires_at: types.maybeNull(types.number),
   apple_user_id: types.maybeNull(types.string),
   apple_identity_token: types.maybeNull(types.string),
   apple_email: types.maybeNull(types.string),
@@ -68,18 +71,19 @@ const Login = types.model('Login', {
     return is_micro_blog_callback_url(raw_url) || is_signin_token_url(raw_url)
   },
 
+  clear_oauth_state() {
+    self.pending_oauth_state = null
+    self.oauth_expires_at = null
+  },
+
   handle_open_url: flow(function* (raw_url = '') {
     if (is_signin_token_url(raw_url)) {
       const token = extract_signin_token(raw_url)
-      self.pending_oauth_state = null
+      self.clear_oauth_state()
       return yield self.login_with_token(true, token)
     }
 
     if (!is_micro_blog_callback_url(raw_url)) {
-      return false
-    }
-
-    if (!self.pending_oauth_state) {
       return false
     }
 
@@ -88,6 +92,10 @@ const Login = types.model('Login', {
 
   trigger_login_from_url: flow(function* (url) {
     console.log("LOGIN:trigger_login_from_url")
+    if (is_micro_blog_callback_url(url)) {
+      return yield self.complete_sign_in_callback(url, { from_link: true })
+    }
+
     self.did_trigger_login_from_url = true
     const did_handle = yield self.handle_open_url(url)
     App.close_sheet("login-message-sheet").catch(() => {})
@@ -100,7 +108,7 @@ const Login = types.model('Login', {
     }
 
     self.clear_error()
-    self.is_loading = true
+    self.clear_oauth_state()
     self.message = null
 
     try {
@@ -110,6 +118,7 @@ const Login = types.model('Login', {
         return false
       }
 
+      self.is_loading = true
       self.pending_oauth_state = oauth_state
 
       const redirect_uri = get_micro_blog_redirect_uri()
@@ -119,37 +128,45 @@ const Login = types.model('Login', {
       })
       const auth_result = yield WebBrowser.openAuthSessionAsync(auth_url, redirect_uri)
 
-      if (auth_result?.type === 'success' && auth_result?.url) {
-        const did_handle_callback = yield self.handle_open_url(auth_result.url)
-
-        if (did_handle_callback) {
-          return true
-        }
-      }
-
-      if (!self.pending_oauth_state) {
+      // Linking may already be exchanging the code and owns the loading state.
+      if (self.pending_oauth_state !== oauth_state) {
         return !self.show_error
       }
 
-      self.pending_oauth_state = null
+      if (auth_result?.type === 'success' && auth_result?.url) {
+        const did_handle_callback = yield self.handle_open_url(auth_result.url)
 
+        if (did_handle_callback || !self.pending_oauth_state) {
+          return did_handle_callback
+        }
+      }
+
+      self.is_loading = false
       if (auth_result?.type === 'cancel' || auth_result?.type === 'dismiss') {
+        // A matching deep link can arrive just after the browser closes.
+        self.oauth_expires_at = Date.now() + OAUTH_CALLBACK_GRACE_MS
+        setTimeout(() => {
+          if (self.pending_oauth_state === oauth_state && self.oauth_expires_at) {
+            self.clear_oauth_state()
+          }
+        }, OAUTH_CALLBACK_GRACE_MS)
         self.clear_error()
       }
-      else if (!self.show_error) {
-        self.set_error('Micro.blog sign in did not complete. Please try again.')
+      else {
+        self.clear_oauth_state()
+        if (!self.show_error) {
+          self.set_error('Micro.blog sign in did not complete. Please try again.')
+        }
       }
 
       return false
     }
     catch (error) {
       console.log("LOGIN:sign_in_with_micro_blog:error", error)
-      self.pending_oauth_state = null
+      self.clear_oauth_state()
+      self.is_loading = false
       self.set_error('We could not open Micro.blog sign in. Please try again.')
       return false
-    }
-    finally {
-      self.is_loading = false
     }
   }),
 
@@ -162,21 +179,34 @@ const Login = types.model('Login', {
     }
   },
 
-  complete_sign_in_callback: flow(function* (raw_url = '') {
+  complete_sign_in_callback: flow(function* (raw_url = '', { from_link = false } = {}) {
+    // The app may have been suspended before the expiry timer fired.
+    if (self.oauth_expires_at && Date.now() >= self.oauth_expires_at) {
+      self.clear_oauth_state()
+    }
+    if (!self.pending_oauth_state) {
+      return false
+    }
+
     const { code, state } = extract_micro_blog_callback_params(raw_url)
-    const expected_state = self.pending_oauth_state
+
+    if (state !== self.pending_oauth_state) {
+      // A deep link from an earlier attempt shouldn't interrupt a retry.
+      if (!from_link) {
+        self.set_error('Micro.blog sign in could not be verified. Please try again.')
+      }
+      return false
+    }
 
     if (!code) {
       self.set_error('Micro.blog did not return an authorization code. Please try again.')
       return false
     }
 
-    if (!state || !expected_state || state !== expected_state) {
-      self.set_error('Micro.blog sign in could not be verified. Please try again.')
-      return false
-    }
-
-    self.pending_oauth_state = null
+    const browser_closed = self.oauth_expires_at != null
+    self.clear_oauth_state()
+    self.is_loading = true
+    self.clear_error()
 
     try {
       const token_payload = yield exchange_micro_blog_code({ code })
@@ -184,19 +214,21 @@ const Login = types.model('Login', {
 
       if (!access_token) {
         self.set_error('Micro.blog did not return an access token. Please try again.')
-        self.dismiss_open_auth_session()
         return false
       }
 
-      const did_login = yield self.login_with_token(true, access_token)
-      self.dismiss_open_auth_session()
-      return did_login
+      return yield self.login_with_token(true, access_token)
     }
     catch (error) {
       console.log("LOGIN:complete_sign_in_callback:error", error)
       self.set_error('We could not finish signing you in. Please try again.')
-      self.dismiss_open_auth_session()
       return false
+    }
+    finally {
+      self.is_loading = false
+      if (!browser_closed) {
+        self.dismiss_open_auth_session()
+      }
     }
   }),
   
@@ -205,6 +237,7 @@ const Login = types.model('Login', {
       return false
     }
 
+    self.clear_oauth_state()
     if (self.is_valid_email_address()) {
       return yield self.login_with_email()
     }

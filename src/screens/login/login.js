@@ -99,6 +99,7 @@ export default class LoginScreen extends React.Component {
   }
 
   open_token_modal = () => {
+    Login.clear_oauth_state()
     Login.clear_error()
     Login.set_input_value('')
     this.setState({
@@ -135,6 +136,7 @@ export default class LoginScreen extends React.Component {
 
   on_apple_button_press = async () => {
     try {
+      Login.clear_oauth_state()
       Login.reset_apple_credentials()
       const apple_auth_request_response = await appleAuth.performRequest({
         requestedOperation: appleAuth.Operation.LOGIN,

@@ -31,7 +31,7 @@ const WebViewModule = observer((props) => {
   const webViewRef = React.useRef(null)
   const hasSetDidLoadRef = React.useRef(false)
   const hasAttemptedRecoveryRef = React.useRef(false)
-  const hasLoadedPageRef = React.useRef(false)
+  const loadedPageRef = React.useRef(null)
   const needsHealthCheckRef = React.useRef(false)
   const app_state = App.app_state
   const previousAppStateRef = React.useRef(app_state)
@@ -223,10 +223,11 @@ const WebViewModule = observer((props) => {
 
     health_check.cancel()
     needsHealthCheckRef.current = false
-    hasLoadedPageRef.current = true
-    if (state.refresh_status) {
-      setState(prev => ({ ...prev, refresh_status: null, is_loading: false, loading_progress: 1 }))
-    }
+    loadedPageRef.current = { key: web_view_key, url }
+    // WebKit can start and finish a reload in the same React update.
+    setState(prev => prev.refresh_status
+      ? { ...prev, refresh_status: null, is_loading: false, loading_progress: 1 }
+      : prev)
   }
 
   const on_refresh = () => {
@@ -283,7 +284,7 @@ const WebViewModule = observer((props) => {
     const did_close_reply = wasReplySheetOpenRef.current && !is_reply_sheet_open
     previousAppStateRef.current = app_state
     wasReplySheetOpenRef.current = is_reply_sheet_open
-    const should_check_loaded_page = hasLoadedPageRef.current && (did_resume || did_close_reply)
+    const should_check_loaded_page = loadedPageRef.current?.key === web_view_key && (did_resume || did_close_reply)
     if (Platform.OS === 'ios' && isFocused && app_state === 'active' && (needsHealthCheckRef.current || should_check_loaded_page)) {
       checkWebViewHealth()
     }
@@ -316,11 +317,13 @@ const WebViewModule = observer((props) => {
         renderLoading={() => Platform.OS === 'ios' && !state.is_initial_load ? null : (
           <View style={{ flex: 1, backgroundColor: App.theme_background_color() }} />
         )}
-        onLoadStart={({ nativeEvent }) => {
-          const is_refresh = Platform.OS === 'ios' && !state.is_initial_load && nativeEvent.navigationType === 'reload'
+        onLoadStart={({ nativeEvent: { navigationType, url } }) => {
+          const loaded_page = loadedPageRef.current
+          const same_page = loaded_page?.key === web_view_key && loaded_page.url === url
+          const is_refresh = Platform.OS === 'ios' && !state.is_initial_load && (navigationType === 'reload' || same_page)
           health_check.cancel()
           needsHealthCheckRef.current = false
-          hasLoadedPageRef.current = false
+          loadedPageRef.current = null
           setState(prevState => {
             return {
               ...prevState,
@@ -331,17 +334,24 @@ const WebViewModule = observer((props) => {
           })
         }}
         onLoad={pageLoaded}
-        onLoadProgress={(event) => {
-          try {
-            if (event && event.nativeEvent && typeof event.nativeEvent.progress === 'number') {
-              const progressValue = Math.max(0, Math.min(1, event.nativeEvent.progress))
-              setState(prevState => {
-                return { ...prevState, loading_progress: progressValue }
-              })
-            }
-          } catch (error) {
-            console.log("WebViewModule:onLoadProgress:error", error)
+        onLoadProgress={event => {
+          const progress = event?.nativeEvent?.progress
+          if (!Number.isFinite(progress)) {
+            return
           }
+          const loading_progress = Math.max(0, Math.min(1, progress))
+          setState(prev => {
+            if (!prev.is_loading || prev.loading_progress === loading_progress) {
+              return prev
+            }
+
+            // iOS also reports 100% on cancellation. Hide the banner but keep
+            // recovery armed until the refreshed document actually arrives.
+            if (prev.refresh_status && loading_progress === 1) {
+              return { ...prev, loading_progress, is_loading: false }
+            }
+            return { ...prev, loading_progress }
+          })
         }}
         onLoadEnd={(event) => {
           // A late finish for a refreshed page shouldn't scroll back to the top.
@@ -430,7 +440,7 @@ const WebViewModule = observer((props) => {
         onMessage={(event) => {
           const { data } = event.nativeEvent
           if (data === PAGE_READY_MESSAGE) {
-            if (state.refresh_status) {
+            if (!state.is_initial_load) {
               pageLoaded(event)
             }
             return

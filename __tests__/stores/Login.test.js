@@ -105,6 +105,7 @@ describe('Login Apple sign in', () => {
   })
 
   afterEach(() => {
+    jest.useRealTimers()
     Alert.alert.mockRestore()
   })
 
@@ -338,17 +339,101 @@ describe('Login Apple sign in', () => {
     expect(Login.is_loading).toBe(false)
   })
 
-  test('clears pending oauth state when the browser session is cancelled', async () => {
-    WebBrowser.openAuthSessionAsync.mockResolvedValue({
-      type: 'cancel',
-    })
+  test.each(['cancel', 'dismiss'])('accepts one late callback after browser %s without blocking retry', async type => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask'] })
+    WebBrowser.openAuthSessionAsync.mockResolvedValue({ type })
+    const url = 'microblog://auth/callback?code=AUTHCODE&state=oauth-state'
+    let finish_exchange
+    exchange_micro_blog_code.mockReturnValue(new Promise(resolve => {
+      finish_exchange = resolve
+    }))
+    MicroBlogApi.login_with_token.mockResolvedValue({ username: 'alice', token: 'token' })
+    Auth.handle_new_login.mockResolvedValue(true)
 
-    const did_sign_in = await Login.sign_in_with_micro_blog()
+    expect(await Login.sign_in_with_micro_blog()).toBe(false)
+    expect(Login.is_loading).toBe(false)
+    expect(Login.show_error).toBe(false)
+    jest.advanceTimersByTime(4999)
+    const callback = Login.trigger_login_from_url(url)
+    expect(Login.is_loading).toBe(true)
+    expect(await Login.sign_in_with_micro_blog()).toBe(false)
+    expect(await Login.trigger_login_from_url(url)).toBe(false)
+    jest.advanceTimersByTime(1000)
+    finish_exchange({ access_token: 'access-token' })
 
-    expect(did_sign_in).toBe(false)
+    expect(await callback).toBe(true)
+    expect(exchange_micro_blog_code).toHaveBeenCalledTimes(1)
+    expect(Auth.handle_new_login).toHaveBeenCalledTimes(1)
+    expect(WebBrowser.openAuthSessionAsync).toHaveBeenCalledTimes(1)
+    expect(Login.is_loading).toBe(false)
     expect(Login.pending_oauth_state).toBeNull()
+  })
+
+  test.each(['timer', 'suspended'])('ignores callbacks five seconds after cancellation (%s)', async mode => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask'] })
+    WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'cancel' })
+    await Login.sign_in_with_micro_blog()
+    if (mode === 'timer') {
+      jest.advanceTimersByTime(5000)
+      expect(Login.pending_oauth_state).toBeNull()
+    }
+    else {
+      jest.setSystemTime(Date.now() + 5000)
+    }
+
+    expect(await Login.trigger_login_from_url('microblog://auth/callback?code=OLD&state=oauth-state')).toBe(false)
+    expect(Login.pending_oauth_state).toBeNull()
+    expect(Login.did_trigger_login_from_url).toBe(false)
     expect(Login.show_error).toBe(false)
     expect(exchange_micro_blog_code).not.toHaveBeenCalled()
+  })
+
+  test('a retry supersedes the previous callback and its expiry timer', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask'] })
+    WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'cancel' })
+    await Login.sign_in_with_micro_blog()
+    jest.advanceTimersByTime(2000)
+    create_oauth_state.mockReturnValue('new-state')
+    await Login.sign_in_with_micro_blog()
+    expect(await Login.trigger_login_from_url('microblog://auth/callback?code=OLD&state=oauth-state')).toBe(false)
+    expect(exchange_micro_blog_code).not.toHaveBeenCalled()
+    expect(Login.show_error).toBe(false)
+    jest.advanceTimersByTime(3000)
+    expect(Login.pending_oauth_state).toBe('new-state')
+    jest.advanceTimersByTime(2000)
+    expect(Login.pending_oauth_state).toBeNull()
+  })
+
+  test('a late callback cannot dismiss a new email sign-in prompt', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask'] })
+    WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'dismiss' })
+    await Login.sign_in_with_micro_blog()
+    MicroBlogApi.login_with_email.mockResolvedValue(3)
+    await Login.set_input_value('alice@example.com')
+    await Login.submit_email_or_token()
+    expect(App.open_sheet).toHaveBeenCalledWith('login-message-sheet')
+    expect(await Login.trigger_login_from_url('microblog://auth/callback?code=OLD&state=oauth-state')).toBe(false)
+    expect(App.close_sheet).not.toHaveBeenCalled()
+    expect(exchange_micro_blog_code).not.toHaveBeenCalled()
+  })
+
+  test('browser dismissal during a deep link exchange keeps sign in disabled until it finishes', async () => {
+    let dismiss, finish_exchange
+    WebBrowser.openAuthSessionAsync.mockReturnValue(new Promise(resolve => {
+      dismiss = resolve
+    }))
+    exchange_micro_blog_code.mockReturnValue(new Promise(resolve => {
+      finish_exchange = resolve
+    }))
+    const session = Login.sign_in_with_micro_blog()
+    const callback = Login.trigger_login_from_url('microblog://auth/callback?code=AUTHCODE&state=oauth-state')
+    dismiss({ type: 'dismiss' })
+    await session
+    expect(Login.is_loading).toBe(true)
+    finish_exchange({})
+    expect(await callback).toBe(false)
+    expect(Login.is_loading).toBe(false)
+    expect(Login.show_error).toBe(true)
   })
 
   test('completes Micro.blog sign in from a callback URL while the auth sheet is still open', async () => {
@@ -394,6 +479,7 @@ describe('Login Apple sign in', () => {
   })
 
   test('ignores a mismatched auth callback while the auth sheet is still open', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask'] })
     let resolve_auth_session
     WebBrowser.openAuthSessionAsync.mockReturnValue(new Promise(resolve => {
       resolve_auth_session = resolve
@@ -415,6 +501,7 @@ describe('Login Apple sign in', () => {
     const did_sign_in = await sign_in_promise
 
     expect(did_sign_in).toBe(false)
+    jest.advanceTimersByTime(5000)
     expect(Login.pending_oauth_state).toBeNull()
   })
 

@@ -41,6 +41,7 @@ const webView = () => instance().props
 const bannerVisible = () => screen.root.findAllByProps({ accessibilityLabel: 'Loading posts...' }).length > 0
 const advance = ms => act(() => jest.advanceTimersByTime(ms))
 const start = navigationType => act(() => webView().onLoadStart({ nativeEvent: { navigationType, url } }))
+const progress = value => act(() => webView().onLoadProgress({ nativeEvent: { progress: value, url } }))
 const finish = () => act(() => {
   webView().onLoad({ nativeEvent: { url } })
   webView().onLoadEnd({ nativeEvent: { url } })
@@ -71,6 +72,7 @@ beforeEach(() => {
     Auth.did_load_one_or_more_webviews = true
   })
   App.app_state = 'active'
+  App.web_view_epoch = 0
   act(() => {
     screen = create(<WebViewModule endpoint="hybrid/posts" />, {
       createNodeMock: node => node.type === 'WebView' ? native : null
@@ -86,6 +88,7 @@ afterEach(() => {
 
 test('iOS refresh dismisses the banner before images finish and a late finish does not scroll', () => {
   documentReady()
+  progress(1)
   advance(9000)
   expect(bannerVisible()).toBe(true)
   expect(Auth.set_did_load_one_or_more_webviews).not.toHaveBeenCalled()
@@ -103,6 +106,67 @@ test('iOS refresh dismisses the banner before images finish and a late finish do
   finish()
   advance(500)
   expect(native.injectJavaScript).not.toHaveBeenCalledWith(expect.stringContaining('scrollTo'))
+})
+
+test('100% hides the banner even if WebKit cancelled the refresh and left the old page visible', () => {
+  finish()
+  advance(500)
+  const original = instance()
+  start('reload')
+  progress(0.5)
+  expect(bannerVisible()).toBe(true)
+  progress(1)
+  expect(bannerVisible()).toBe(false)
+  progress(0.8)
+  expect(bannerVisible()).toBe(false)
+  advance(8000)
+  expect(instance()).not.toBe(original)
+  start('other')
+  documentReady()
+  expect(bannerVisible()).toBe(false)
+})
+
+test.each(['reload', 'other'])('a fresh document prevents recovery after a same-page %s navigation reaches full progress', navigationType => {
+  finish()
+  advance(500)
+  const original = instance()
+  start(navigationType)
+  progress(1)
+  expect(bannerVisible()).toBe(false)
+  documentReady()
+  advance(9000)
+  expect(instance()).toBe(original)
+  start('reload')
+  expect(bannerVisible()).toBe(true)
+  finish()
+  expect(bannerVisible()).toBe(false)
+})
+
+test('opening the same URL in a new WebView is not a pull to refresh', () => {
+  finish()
+  advance(500)
+  App.web_view_epoch++
+  act(() => screen.update(<WebViewModule endpoint="hybrid/posts" />))
+  const replacement = instance()
+  start('other')
+  advance(9000)
+  expect(instance()).toBe(replacement)
+  finish()
+  advance(500)
+  expect(bannerVisible()).toBe(false)
+})
+
+test.each([['native load', finish], ['document ready', documentReady]])('a fast reload can start and finish via %s within one React update', (_, complete) => {
+  finish()
+  advance(500)
+  const original = instance()
+  act(() => {
+    start('reload')
+    complete()
+  })
+  expect(bannerVisible()).toBe(false)
+  advance(9000)
+  expect(instance()).toBe(original)
 })
 
 test('a stalled refresh starts a new WebView request even if the user keeps pulling', () => {
@@ -142,6 +206,8 @@ test('a stalled replacement offers a manual retry instead of looping', () => {
   advance(8000)
   const replacement = instance()
   start('other')
+  progress(1)
+  expect(bannerVisible()).toBe(false)
   advance(30000)
   expect(instance()).toBe(replacement)
   expect(bannerVisible()).toBe(false)
