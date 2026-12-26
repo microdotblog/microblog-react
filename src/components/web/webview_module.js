@@ -79,46 +79,6 @@ const WebViewModule = observer((props) => {
     }()
     true
   `
-  const web_view_tap_guard_javascript = `
-    void function() {
-      if (window.__microblogTapGuardInstalled) {
-        return
-      }
-
-      window.__microblogTapGuardInstalled = true
-
-      const closest = (target, selector) => {
-        return target && target.closest ? target.closest(selector) : null
-      }
-
-      const open_photo = image => {
-        const src = image?.getAttribute('src')
-        if (!src) {
-          return
-        }
-
-        window.location.href = 'microblog://photo/' + encodeURI(src)
-      }
-
-      const should_ignore_post_touch = event => {
-        const target = event.target
-        return closest(target, 'a[href], button, input, label, select, textarea')
-      }
-
-      document.addEventListener('touchend', event => {
-        if (should_ignore_post_touch(event)) {
-          return
-        }
-
-        const photo = closest(event.target, '.post_text img')
-        if (photo) {
-          event.stopPropagation()
-          open_photo(photo)
-        }
-      }, true)
-    }()
-    true
-  `
   const web_view_injected_javascript = Platform.OS === 'ios' ? `
     const meta = document.querySelector('meta[name="viewport"]') || document.createElement('meta')
     meta.setAttribute('content', 'width=device-width, initial-scale=1')
@@ -127,16 +87,12 @@ const WebViewModule = observer((props) => {
     // WebKit can apply percentage text-size-adjust again to bold and italic text.
     document.documentElement.style.setProperty('--hybrid-font-scale', '${App.web_font_scale()}')
     ${web_view_css_properties_javascript}
-    ${web_view_tap_guard_javascript}
     // WebKit runs this at document end, before slow images and videos finish.
     if (document.querySelector('html.hybrid body > .container')) {
       window.ReactNativeWebView?.postMessage('${PAGE_READY_MESSAGE}')
     }
     true
-  ` : should_inject_web_view_padding ? `
-    ${web_view_css_properties_javascript}
-    ${web_view_tap_guard_javascript}
-  ` : web_view_tap_guard_javascript
+  ` : should_inject_web_view_padding ? web_view_css_properties_javascript : null
   const has_profile = props.profile != null
   const should_render_direct_webview = Platform.OS === 'ios' && !has_profile
   const should_use_native_pull_to_refresh = should_render_direct_webview && isFocused && is_focus_settled && !is_reply_sheet_open
