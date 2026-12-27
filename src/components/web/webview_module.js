@@ -32,6 +32,7 @@ const WebViewModule = observer((props) => {
   const hasSetDidLoadRef = React.useRef(false)
   const hasAttemptedRecoveryRef = React.useRef(false)
   const loadedPageRef = React.useRef(null)
+  const earlyProgressRef = React.useRef(0)
   const needsHealthCheckRef = React.useRef(false)
   const app_state = App.app_state
   const previousAppStateRef = React.useRef(app_state)
@@ -180,16 +181,24 @@ const WebViewModule = observer((props) => {
     health_check.cancel()
     needsHealthCheckRef.current = false
     loadedPageRef.current = { key: web_view_key, url }
-    // WebKit can start and finish a reload in the same React update.
-    setState(prev => prev.refresh_status
-      ? { ...prev, refresh_status: null, is_loading: false, loading_progress: 1 }
-      : prev)
+    if (!hasSetDidLoadRef.current && !Auth.did_load_one_or_more_webviews) {
+      Auth.set_did_load_one_or_more_webviews()
+      hasSetDidLoadRef.current = true
+    }
+    hasAttemptedRecoveryRef.current = false
+
+    if (Platform.OS === 'ios') {
+      // A rendered document can arrive well before WebKit finishes loading images.
+      setState(prev => prev.is_initial_load || prev.is_loading || prev.refresh_status
+        ? { ...prev, refresh_status: null, is_loading: false, loading_progress: 1, is_initial_load: false, opacity: 1 }
+        : prev)
+    }
   }
 
   const on_refresh = () => {
     setState(prevState => {
       if (!prevState.is_initial_load) {
-        return { ...prevState, is_loading: true, opacity: 1.0 }
+        return { ...prevState, is_loading: true, loading_progress: 0, opacity: 1.0 }
       }
 
       return prevState
@@ -277,6 +286,8 @@ const WebViewModule = observer((props) => {
           const loaded_page = loadedPageRef.current
           const same_page = loaded_page?.key === web_view_key && loaded_page.url === url
           const is_refresh = Platform.OS === 'ios' && !state.is_initial_load && (navigationType === 'reload' || same_page)
+          const initial_progress = earlyProgressRef.current
+          earlyProgressRef.current = 0
           health_check.cancel()
           needsHealthCheckRef.current = false
           loadedPageRef.current = null
@@ -284,7 +295,9 @@ const WebViewModule = observer((props) => {
             return {
               ...prevState,
               is_loading: true,
-              loading_progress: 0,
+              loading_progress: prevState.is_loading && prevState.refresh_status === 'pending'
+                ? Math.max(prevState.loading_progress, initial_progress)
+                : initial_progress,
               refresh_status: is_refresh ? 'pending' : prevState.refresh_status,
             }
           })
@@ -296,22 +309,26 @@ const WebViewModule = observer((props) => {
             return
           }
           const loading_progress = Math.max(0, Math.min(1, progress))
+          // WebKit can report its first progress tick before onLoadStart.
+          if (Platform.OS === 'ios' && (state.is_initial_load || !state.is_loading)) {
+            earlyProgressRef.current = loading_progress < 1 ? loading_progress : 0
+          }
           setState(prev => {
-            if (!prev.is_loading || prev.loading_progress === loading_progress) {
+            if (!prev.is_loading || prev.loading_progress >= loading_progress) {
               return prev
             }
 
             // iOS also reports 100% on cancellation. Hide the banner but keep
             // recovery armed until the refreshed document actually arrives.
-            if (prev.refresh_status && loading_progress === 1) {
+            if (Platform.OS === 'ios' && !prev.is_initial_load && loading_progress === 1) {
               return { ...prev, loading_progress, is_loading: false }
             }
             return { ...prev, loading_progress }
           })
         }}
         onLoadEnd={(event) => {
-          // A late finish for a refreshed page shouldn't scroll back to the top.
-          if (state.refresh_status || (Platform.OS === 'ios' && !state.is_loading && !state.is_initial_load)) {
+          // iOS completes via pageLoaded. A late finish must not scroll the page.
+          if (Platform.OS === 'ios') {
             return
           }
           const url = event?.nativeEvent?.url || ''
@@ -320,13 +337,6 @@ const WebViewModule = observer((props) => {
 
           setState(prevState => {
             if (isActualEndpoint && !isSigninUrl) {
-              if (!hasSetDidLoadRef.current && !Auth.did_load_one_or_more_webviews) {
-                Auth.set_did_load_one_or_more_webviews()
-                hasSetDidLoadRef.current = true
-              }
-
-              hasAttemptedRecoveryRef.current = false
-
               const newState = {
                 ...prevState,
                 loading_progress: 1,
@@ -396,7 +406,8 @@ const WebViewModule = observer((props) => {
         onMessage={(event) => {
           const { data } = event.nativeEvent
           if (data === PAGE_READY_MESSAGE) {
-            if (!state.is_initial_load) {
+            // Keep the first sign-in redirect gated on a successful native load.
+            if (!state.is_initial_load || Auth.did_load_one_or_more_webviews) {
               pageLoaded(event)
             }
             return
@@ -407,10 +418,12 @@ const WebViewModule = observer((props) => {
         }}
         onError={(event) => {
           console.log("WebViewModule:onError", event?.nativeEvent)
-          if (state.refresh_status) {
+          if (Platform.OS === 'ios') {
             // A network failure during refresh already shows the WebView's retry UI.
             setState(prev => ({ ...prev, refresh_status: null, is_loading: false }))
-            return
+            if (state.refresh_status) {
+              return
+            }
           }
           trigger_webview_recovery(event?.nativeEvent?.url ?? source_uri)
         }}

@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { observer } from "mobx-react"
 import { View, Text, Animated, Platform } from "react-native"
 import App from "../../stores/App"
+
+const FILL_MS = 180
+const DISMISS_DELAY_MS = FILL_MS + 50
+const SLIDE_MS = 150
 
 const LoadingBanner = observer(({ visible, loading_text = "Loading posts...", topOffset, progress }) => {
   const slideAnim = useRef(new Animated.Value(-100)).current
@@ -12,41 +16,45 @@ const LoadingBanner = observer(({ visible, loading_text = "Loading posts...", to
   const progressValue = hasProgress ? Math.max(0, Math.min(1, progress)) : 0
   const progressPercent = Math.round(progressValue * 100)
 
-  const slideIn = useCallback(() => {
-    Animated.spring(slideAnim, {
-      toValue: 0,
-      useNativeDriver: true,
-      tension: 120,
-      friction: 8,
-    }).start()
-  }, [slideAnim])
-
-  const slideOut = useCallback(() => {
-    Animated.spring(slideAnim, {
-      toValue: -100,
-      useNativeDriver: true,
-      tension: 120,
-      friction: 8,
-    }).start()
-  }, [slideAnim])
+  const finishing = Platform.OS === 'ios' && !visible && wasVisible && progressValue === 1
 
   useEffect(() => {
-    if (visible && !wasVisible) {
-      slideIn()
+    if (visible) {
       setWasVisible(true)
+      progressAnim.setValue(0)
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 120,
+        friction: 8,
+      }).start()
     }
-    else if (!visible && wasVisible) {
-      slideOut()
+    else if (finishing) {
+      // Let the bar fill before sliding away. A new pull cancels this dismissal.
+      const slide = Animated.timing(slideAnim, {
+        toValue: -100,
+        delay: DISMISS_DELAY_MS,
+        duration: SLIDE_MS,
+        useNativeDriver: true,
+      })
+      slide.start()
+      const timeout = setTimeout(() => setWasVisible(false), DISMISS_DELAY_MS + SLIDE_MS)
+      return () => {
+        clearTimeout(timeout)
+        slide.stop()
+      }
+    }
+    else {
+      slideAnim.setValue(-100)
       setWasVisible(false)
     }
-  }, [visible, wasVisible, slideIn, slideOut])
+  }, [visible, finishing, slideAnim, progressAnim])
 
   useEffect(() => {
-    if (hasProgress && visible) {
-      const duration = progressValue === 1 ? 400 : 200
+    if (hasProgress && (visible || finishing)) {
       Animated.timing(progressAnim, {
         toValue: progressValue,
-        duration: duration,
+        duration: FILL_MS,
         useNativeDriver: false,
       }).start()
     }
@@ -76,7 +84,7 @@ const LoadingBanner = observer(({ visible, loading_text = "Loading posts...", to
         sweepAnim.setValue(0)
       }
     }
-  }, [visible, hasProgress, progressAnim, progressValue, sweepAnim])
+  }, [visible, finishing, hasProgress, progressAnim, progressValue, sweepAnim])
 
   if (!visible && !wasVisible) {
     return null
