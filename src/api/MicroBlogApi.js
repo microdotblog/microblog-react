@@ -116,7 +116,7 @@ class MicroBlogApi {
   async get_profile(username) {
     console.log('MicroBlogApi:get_profile', username);
     const login = axios
-      .get(`/posts/${username}`, {
+      .get(`/posts/${encodeURIComponent(username)}`, {
         headers: { Authorization: `Bearer ${Auth.selected_user?.token()}` },
         params: { count: 0 }
       })
@@ -422,7 +422,7 @@ class MicroBlogApi {
 	async find_users(username) {
 		console.log('MicroBlogApi: find_users', username);
 		const push = axios
-			.get(`/micropub?q=contact&filter=${username}`, {
+			.get(`/micropub?q=contact&filter=${encodeURIComponent(username)}`, {
 				headers: { Authorization: `Bearer ${Auth.selected_user?.token()}` },
 			})
 			.then(response => {

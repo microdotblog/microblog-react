@@ -17,6 +17,7 @@ import Services from './Services';
 import Contact from './models/posting/Contact'
 import Push from './Push'
 import { should_remount_webview_on_android_resume } from '../utils/webview_recovery'
+import { isAuthorPath, mentionPattern, usernameFromPath } from '../utils/usernames'
 import {
   DEFAULT_ACCENT_COLOR,
   normalise_accent_color,
@@ -315,7 +316,10 @@ export default App = types.model('App', {
         if (action_parts.length > 1) {
           const action = action_parts[0]
           let action_data = action_parts[1]
-          if (action === "photo") {
+          if (action === "user") {
+            action_data = usernameFromPath(action_parts.slice(1).join('/'))
+          }
+          else if (action === "photo") {
             action_data = url.split("://photo/")[1]
           }
           console.log("App:handle_url:action", action, action_data)
@@ -577,7 +581,7 @@ export default App = types.model('App', {
         App.navigate_to_screen(screen_name, action_data)
       }
 
-      const path = url.match(/^https?:\/\/micro\.blog\/([^?#]*)/i)?.[1].replace(/\/$/, "")
+      const path = usernameFromPath(url.match(/^https?:\/\/micro\.blog\/(.*)/i)?.[1] ?? '')
       if (path) {
         const parts = path.split("/")
 
@@ -594,8 +598,19 @@ export default App = types.model('App', {
         if (parts[0] === "about") {
           open_url_from_webview(url)
         }
-        else if (parts.length === 2) {
-          const number = parts[1].match(/\d+/)
+        else if ((parts.length === 1 && parts[0] !== "summer") || isAuthorPath(parts)) {
+          suppress_next_webview_conversation_click()
+          const profile = yield MicroBlogApi.get_profile(path)
+          const username = profile?._microblog?.username
+          if (username) {
+            navigate_from_webview("user", username)
+          }
+          else {
+            open_url_from_webview(url)
+          }
+        }
+        else if (parts.length === 2 || isAuthorPath(parts.slice(0, -1))) {
+          const number = parts[parts.length - 1].match(/^\d+$/)
           if (number === null) {
             // Now check for discover links
             if (parts[0] === 'discover' && parts[1] !== null) {
@@ -631,17 +646,6 @@ export default App = types.model('App', {
             }
 
             App.navigate_to_screen("open", number[0])
-          }
-        }
-        else if (parts.length === 1 && parts[0] !== "summer") {
-          suppress_next_webview_conversation_click()
-          const profile = yield MicroBlogApi.get_profile(parts[0])
-          const username = profile?._microblog?.username
-          if (username) {
-            navigate_from_webview("user", username)
-          }
-          else {
-            open_url_from_webview(url)
           }
         }
         else {
@@ -969,38 +973,21 @@ export default App = types.model('App', {
     }),
 
     check_usernames: flow(function* (text) {
-      const s = text
+      // Autocomplete only the mention at the end of the text.
+      const mention = text.match(mentionPattern)?.pop()
+      if (!mention || mention.length < 4 || !text.endsWith(mention)) {
+        self.clear_found_users()
+        return
+      }
 
-      // for a quick test, we're just going to grab usernames regardless of insertion point
-      // later, will be smarter about only checking the username that is being typed
-      // TODO: use Posting.text_selection
-
-      const regex = /@([a-zA-Z0-9_]+(?:@[a-zA-Z0-9.-]+)?)/g
-      const pieces = s.match(regex)
-      if (pieces != null) {
-        const username = pieces[pieces.length - 1].substr(1)
-        if (username.length >= 3) {
-          // make sure this is at the end of the text for now
-          const len = s.length
-          const offset = s.indexOf(username)
-          if (len - username.length == offset) {
-            // query the server
-            const results = yield MicroBlogApi.find_users(username)
-            if (results !== API_ERROR && results.contacts != null) {
-              self.found_users = []
-              self.current_autocomplete = username
-              for (var c of results.contacts) {
-                const u = Contact.create({
-                  username: c.nickname,
-                  avatar: c.photo,
-                })
-                self.found_users.push(u)
-              }
-            }
-          }
-        }
-      } else {
-        self.found_users = []
+      const username = mention.slice(1)
+      self.current_autocomplete = username
+      const results = yield MicroBlogApi.find_users(username)
+      if (self.current_autocomplete === username && results !== API_ERROR && results.contacts != null) {
+        self.found_users = results.contacts.map(c => Contact.create({
+          username: c.nickname,
+          avatar: c.photo,
+        }))
       }
     }),
 
@@ -1009,10 +996,11 @@ export default App = types.model('App', {
       if (s == undefined) {
         s = obj.reply_text
       }
-      s = s.replace(
-        "@" + App.current_autocomplete,
-        "@" + selected_username + " "
-      )
+      const mention = "@" + self.current_autocomplete
+      if (!s.endsWith(mention)) {
+        return
+      }
+      s = s.slice(0, -mention.length) + "@" + selected_username + " "
       if (obj.reply_text != undefined) {
         obj.set_reply_text(s)
       } else {

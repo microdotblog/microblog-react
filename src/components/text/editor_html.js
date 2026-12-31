@@ -1,3 +1,5 @@
+import { mentionPattern } from '../../utils/usernames'
+
 const editorHtml = String.raw`<!doctype html>
 <html>
 <head>
@@ -1400,7 +1402,7 @@ const editorHtml = String.raw`<!doctype html>
         const quote_regex = /^ {0,3}>.*$/gm
         const header_regex = /^ {0,3}#{1,6}(?:[ \t]+.*)?$/gm
         const divider_regex = /^ {0,3}(?:-[ \t]*){3,}(?=\r?$)/gm
-        const username_regex = /@([a-zA-Z0-9_@-]+(?:\.[a-zA-Z0-9_@-]+)*)/g
+        const username_regex = ${mentionPattern}
         let s = String(text)
         const placeholders = createPlaceholderStore(s)
 

@@ -23,7 +23,7 @@ export default class ProfileScreen extends React.Component{
             is_muted || is_blocked ?
               <MutedMessage title={`@${username} is ${is_blocked ? "blocked" : "muted"}`} username={username} />
               :
-              <WebViewModule endpoint={`hybrid/posts/${username}`} component_id={this.props.componentId} profile={Auth.is_logged_in() && !Auth.is_selecting_user ? <ProfileHeader username={username} /> : null} />
+              <WebViewModule endpoint={`hybrid/posts/${encodeURIComponent(username)}`} component_id={this.props.componentId} profile={Auth.is_logged_in() && !Auth.is_selecting_user ? <ProfileHeader username={username} /> : null} />
           :
           <LoginMessage title="User posts" />
         }

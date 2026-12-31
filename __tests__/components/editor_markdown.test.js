@@ -276,6 +276,8 @@ test('leaves surrounding Markdown delimiters outside protected URLs', () => {
 })
 
 const mentionExamples = [
+  '@shared.example/alice',
+  '@shared.example/u/first.last',
   '@bob_test',
   '@bob_test_again',
   '@bob_test@social-server.example',

@@ -5,6 +5,7 @@ import Auth from './Auth'
 import Clipboard from '@react-native-clipboard/clipboard';
 import { SheetManager } from 'react-native-actions-sheet';
 import md from 'markdown-it';
+import { mentionPattern } from '../utils/usernames'
 const parser = md();
 
 export default Reply = types.model('Reply', {
@@ -162,15 +163,15 @@ export default Reply = types.model('Reply', {
   add_mention: flow(function* (username) {
     const current = self.reply_text.trim()
     const mention = `@${username}`
-    if (!current.includes(mention)) {
+    if (!self.is_user_mentioned(username)) {
       yield self.set_reply_text(`${current} ${mention} `)
     }
   }),
 
   remove_mention: flow(function* (username) {
-    const mention = `@${username}`
+    const mention = `@${username.toLowerCase()}`
     const updatedText = self.reply_text
-      .replace(new RegExp(`\\s*${mention}\\s*`, 'g'), ' ')
+      .replace(mentionPattern, match => match.toLowerCase() === mention ? '' : match)
       .replace(/\s+/g, ' ')
       .trim()
     yield self.set_reply_text(updatedText ? `${updatedText} ` : '')
@@ -207,16 +208,8 @@ export default Reply = types.model('Reply', {
 
   reply_all: flow(function* () {
     const current = self.reply_text.trim()
-    const existingMentions = new Set()
-    
-    const mentionRegex = /@(\w+)/g
-    let match
-    while ((match = mentionRegex.exec(current)) !== null) {
-      existingMentions.add(match[1])
-    }
-    
     const newMentions = self.conversation_users
-      .filter(u => !existingMentions.has(u.username))
+      .filter(u => !self.is_user_mentioned(u.username))
       .map(u => `@${u.username}`)
       .join(' ')
     
@@ -241,23 +234,20 @@ export default Reply = types.model('Reply', {
     return text ? text.length : 0
   },
 
+  get mentioned_usernames() {
+    const mentions = self.reply_text.toLowerCase().match(mentionPattern) || []
+    return mentions.map(mention => mention.slice(1))
+  },
+
   is_user_mentioned(username) {
-    const mentionRegex = new RegExp(`@${username}\\b`, 'i')
-    return mentionRegex.test(self.reply_text)
+    return self.mentioned_usernames.includes(username.toLowerCase())
   },
 
   sorted_conversation_users() {
     const mentionedUsers = []
     const unmentionedUsers = []
     
-    const mentionRegex = /@(\w+)/g
-    const mentionOrder = []
-    let match
-    while ((match = mentionRegex.exec(self.reply_text || '')) !== null) {
-      if (!mentionOrder.includes(match[1])) {
-        mentionOrder.push(match[1])
-      }
-    }
+    const mentionOrder = self.mentioned_usernames
     
     self.conversation_users.forEach(user => {
       const isAlreadyMentioned = self.is_user_mentioned(user.username)
@@ -269,8 +259,8 @@ export default Reply = types.model('Reply', {
     })
     
     mentionedUsers.sort((a, b) => {
-      const indexA = mentionOrder.indexOf(a.username)
-      const indexB = mentionOrder.indexOf(b.username)
+      const indexA = mentionOrder.indexOf(a.username.toLowerCase())
+      const indexB = mentionOrder.indexOf(b.username.toLowerCase())
       return indexA - indexB
     })
     

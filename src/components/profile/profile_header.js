@@ -86,7 +86,7 @@ export default class ProfileHeader extends React.Component{
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="View profile photo" onPress={() => App.set_image_modal_data_and_activate(`${profile.author.avatar}${!this.state.is_mastodon ? `?v=${App.now()}`: ""}`)}>
             <MBImage source={{ uri: `${profile.author.avatar}${!this.state.is_mastodon ? `?v=${App.now()}`: ""}` }} contentFit="cover" style={{ width: 50, height: 50, borderRadius: 50 }} />
           </TouchableOpacity>
-          <View style={{ marginLeft: 15 }}>
+          <View style={{ marginLeft: 15, flex: 1, marginRight: profile._microblog.is_you ? 0 : 36 }}>
             <Text style={{ fontWeight: '700', fontSize: 18, marginBottom: 2, color: App.theme_text_color() }}>{profile.author.name}</Text>
             {
               profile._microblog?.pronouns &&

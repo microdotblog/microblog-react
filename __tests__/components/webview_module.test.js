@@ -3,6 +3,8 @@ import { act, create } from 'react-test-renderer'
 import { runInNewContext } from 'node:vm'
 import WebErrorViewModule from '../../src/components/web/error_view'
 import WebViewModule from '../../src/components/web/webview_module'
+import ProfileScreen from '../../src/screens/profile/profile'
+import FollowingScreen from '../../src/screens/following/following'
 import App from '../../src/stores/App'
 import Auth from '../../src/stores/Auth'
 
@@ -11,10 +13,13 @@ jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }))
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }))
 jest.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }))
 jest.mock('react-native-webview', () => 'WebView')
+jest.mock('../../src/components/profile/profile_header', () => 'ProfileHeader')
+jest.mock('../../src/components/info/muted_message', () => 'MutedMessage')
 jest.mock('../../src/components/common/horizontal_safe_area_view', () => 'SafeArea')
 jest.mock('../../src/utils/ui', () => ({ tabBarBottomInset: () => 0 }))
 jest.mock('../../src/stores/Reply', () => ({}))
 jest.mock('../../src/stores/Auth', () => ({
+  is_logged_in: () => true,
   selected_user: { token: () => 'test' },
   set_did_load_one_or_more_webviews: jest.fn()
 }))
@@ -29,6 +34,7 @@ jest.mock('../../src/stores/App', () => ({
   theme_accent_color: () => '#f80',
   theme_text_color: () => '#000',
   is_dark_mode: () => false,
+  should_reload_web_view: () => false,
   set_current_web_view_ref: jest.fn(),
   clear_current_web_view_ref: jest.fn()
 }))
@@ -92,6 +98,16 @@ beforeEach(() => {
 afterEach(() => {
   act(() => screen.unmount())
   jest.useRealTimers()
+})
+
+test('the profile header gets the full name and hybrid requests encode it as one segment', () => {
+  Auth.did_load_one_or_more_webviews = true
+  const route = { params: { username: 'shared.example/u/bob' } }
+  act(() => screen.update(<ProfileScreen route={route} />))
+  expect(screen.root.findByType('ProfileHeader').props.username).toBe(route.params.username)
+  expect(webView().source.uri).toContain('/hybrid/posts/shared.example%2Fu%2Fbob?')
+  act(() => screen.update(<FollowingScreen route={route} />))
+  expect(webView().source.uri).toContain('/hybrid/users/discover/shared.example%2Fu%2Fbob?')
 })
 
 test('iOS waits for the first native sign-in load but can display subsequent tabs before images finish', () => {

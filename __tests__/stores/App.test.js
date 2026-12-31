@@ -12,7 +12,7 @@ import * as WebBrowser from 'expo-web-browser'
 jest.mock('../../src/api/MicroBlogApi', () => ({
   __esModule: true,
   API_ERROR: 5,
-  default: { check_publishing_progress: jest.fn(), send_reply: jest.fn(), get_profile: jest.fn() }
+  default: { check_publishing_progress: jest.fn(), send_reply: jest.fn(), get_profile: jest.fn(), find_users: jest.fn() }
 }))
 
 jest.mock('../../src/stores/Auth', () => ({
@@ -179,6 +179,48 @@ describe('App navigation', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Conversation', { conversation_id: '123' })
   })
 
+  test.each([
+    ['microblog://user/shared.example/alice', 'shared.example/alice'],
+    ['microblog://user/shared.example/u/alice', 'shared.example/u/alice'],
+    ['microblog://user/shared.example%2Fu%2Fbob/', 'shared.example/u/bob'],
+    ['microblog://user/alice%40social.example', 'alice@social.example']
+  ])('keeps the full username from %s', async (url, username) => {
+    const navigation = { isReady: () => true, navigate: jest.fn(), getState: () => null }
+    await App.set_navigation(navigation)
+    await App.handle_url_from_webview(url)
+    expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Profile', { username })
+  })
+
+  test.each([
+    ['shared.example/alice42', 'shared.example/alice42'],
+    ['shared.example/u/alice/?ref=post', 'shared.example/u/alice'],
+    ['shared.example%2Fpeople%2Fbob', 'shared.example/people/bob']
+  ])('verifies the full profile link %s', async (path, username) => {
+    const navigation = { isReady: () => true, navigate: jest.fn(), getState: () => null }
+    await App.set_navigation(navigation)
+    MicroBlogApi.get_profile.mockResolvedValueOnce({ _microblog: { username } })
+    await App.handle_url_from_webview(`https://micro.blog/${path}`)
+    expect(MicroBlogApi.get_profile).toHaveBeenCalledWith(username)
+    expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Profile', { username })
+  })
+
+  test.each(['shared.example', 'shared.example/alice42', 'shared.example/u/alice'])('opens posts by %s as conversations', async username => {
+    const navigation = { isReady: () => true, navigate: jest.fn() }
+    await App.set_navigation(navigation)
+    await App.handle_url_from_webview(`https://micro.blog/${username}/123`)
+    expect(navigation.navigate).toHaveBeenCalledWith('Timeline-Conversation', { conversation_id: '123' })
+    expect(MicroBlogApi.get_profile).not.toHaveBeenCalled()
+  })
+
+  test('searches for and completes the last username including its path', async () => {
+    const post = { post_text: '@shared.example/u/alice @shared.example/u/al', set_post_text: jest.fn() }
+    MicroBlogApi.find_users.mockResolvedValueOnce({ contacts: [] })
+    await App.check_usernames(post.post_text)
+    expect(MicroBlogApi.find_users).toHaveBeenCalledWith('shared.example/u/al')
+    await App.update_autocomplete('shared.example/u/alex', post)
+    expect(post.set_post_text).toHaveBeenCalledWith('@shared.example/u/alice @shared.example/u/alex ')
+  })
+
   test('opens a verified timeline profile with the username returned by the server', async () => {
     const navigation = { isReady: () => true, navigate: jest.fn(), getState: () => null }
     await App.set_navigation(navigation)
@@ -213,6 +255,7 @@ describe('App navigation', () => {
 
   test.each([
     ['move', API_ERROR],
+    ['shared.example/u/unknown', API_ERROR],
     ['register?source=timeline', API_ERROR],
     ['unknown', { items: [] }]
   ])('opens the original browser URL for %s when there is no profile', async (path, response) => {
@@ -262,6 +305,20 @@ describe('App navigation', () => {
 
 describe('Reply refresh', () => {
   const Reply = jest.requireActual('../../src/stores/Reply').default
+
+  test('keeps authors on the same domain distinct when replying to everyone or removing one', async () => {
+    const reply = getType(Reply).create({
+      conversation_users: ['shared.example', 'shared.example/u/al', 'shared.example/u/alice'].map(username => ({ username }))
+    })
+    await reply.set_reply_text('@shared.example/u/alice hello')
+    expect(reply.is_user_mentioned('shared.example')).toBe(false)
+    expect(reply.is_user_mentioned('shared.example/u/al')).toBe(false)
+    await reply.reply_all()
+    expect(reply.reply_text).toBe('@shared.example/u/alice hello @shared.example @shared.example/u/al ')
+    expect(reply.sorted_conversation_users().map(u => u.username)).toEqual(['shared.example/u/alice', 'shared.example', 'shared.example/u/al'])
+    await reply.toggle_mention('shared.example')
+    expect(reply.reply_text).toBe('@shared.example/u/alice hello @shared.example/u/al ')
+  })
 
   afterEach(async () => {
     await App.clear_current_web_view_ref()

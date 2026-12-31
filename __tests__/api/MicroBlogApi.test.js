@@ -13,6 +13,12 @@ jest.mock('../../src/stores/Auth', () => ({
   selected_user: null
 }))
 
+test('requests the full profile username as one path segment', async () => {
+  axios.get.mockResolvedValueOnce({ data: {} })
+  await MicroBlogApi.get_profile('shared.example/u/alice')
+  expect(axios.get).toHaveBeenCalledWith('/posts/shared.example%2Fu%2Falice', expect.any(Object))
+})
+
 describe('MicroBlogApi Apple sign in', () => {
   beforeEach(() => {
     axios.post.mockReset()
